@@ -1,13 +1,36 @@
 #!/bin/sh
 # Run update-all without a terminal, for the launchd agent that chezmoi installs on personal Macs.
 #
+# launchd invokes this periodically via StartInterval rather than StartCalendarInterval so a missed
+# noon run does not start during a short DarkWake while the Mac is asleep. Scheduled ticks exit
+# quietly until it is at least 12:00, today has not run yet, the Mac is in a full wake (not a
+# DarkWake), and an HTTPS reachability check succeeds. Pass --force to bypass those gates and run
+# immediately.
+#
 # launchd starts jobs with a minimal PATH and without shell configuration, so this sets up PATH and
-# the Homebrew and mise environment the way the shells do. The output replaces the previous run's log, and a failed run posts a macOS
-# notification that names the failed steps. The exit status is update-all's.
+# the Homebrew and mise environment the way the shells do. The output replaces the previous run's
+# log, caffeinate prevents idle sleep during the run, and a failed run posts a macOS notification
+# that names the failed steps. The exit status is update-all's.
 set -u
+
+force=0
+if [ "$#" -gt 1 ]; then
+  printf 'usage: update-all-unattended [--force]\n' >&2
+  exit 2
+elif [ "$#" -eq 1 ]; then
+  case "$1" in
+    --force) force=1 ;;
+    *)
+      printf 'usage: update-all-unattended [--force]\n' >&2
+      exit 2
+      ;;
+  esac
+fi
 
 log_dir="${HOME}/Library/Logs"
 log="${log_dir}/update-all.log"
+state_dir="${XDG_STATE_HOME:-${HOME}/.local/state}/update-all"
+stamp="${state_dir}/last-run"
 
 export PATH="${HOME}/.local/bin:${HOME}/.local/share/mise/shims:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:${PATH}"
 # Match the Homebrew and mise settings in the shells' 00-homebrew and 24-mise configs.
@@ -16,20 +39,47 @@ export HOMEBREW_NO_ENV_HINTS=1
 export HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS=1
 export MISE_CACHE_DIR="${XDG_CACHE_HOME:-${HOME}/.cache}/mise"
 
-mkdir -p "${log_dir}"
+now=$(date '+%Y-%m-%d %H')
+today=${now% *}
+hour=${now#* }
+hour=${hour#0}
+
+if [ "${force}" -eq 0 ]; then
+  if [ "${hour}" -lt 12 ]; then
+    exit 0
+  fi
+
+  if [ -r "${stamp}" ] && [ "$(cat "${stamp}")" = "${today}" ]; then
+    exit 0
+  fi
+
+  # Skip DarkWakes (brief background wakes where macOS sleeps again after a few seconds and cuts
+  # off downloads mid-flight). IOPMrootDomain's "System Capabilities" bitmask sets bit 0x2
+  # (kIOPMSystemCapabilityGraphics) only during a full wake — including closed-lid clamshell mode
+  # with an external display — and clears it during DarkWakes.
+  caps=$(
+    ioreg -n IOPMrootDomain -r -d 1 -k "System Capabilities" 2>/dev/null \
+      | awk -F '= ' '/"System Capabilities" = / && $2 ~ /^[0-9]+$/ { print $2; exit }'
+  )
+  if [ -z "${caps}" ] || [ $((caps & 2)) -eq 0 ]; then
+    exit 0
+  fi
+
+  # Confirm DNS and HTTPS reachability rather than only a default route; right after wake or on a
+  # captive portal, a route can exist before external requests succeed.
+  if ! curl --silent --fail --head --max-time 5 https://github.com >/dev/null 2>&1; then
+    exit 0
+  fi
+fi
+
+mkdir -p "${state_dir}" "${log_dir}"
+printf '%s\n' "${today}" >"${stamp}"
+
 exec >"${log}" 2>&1
 
 printf '==> update-all-unattended started %s\n' "$(date)"
 
-# A run that launchd starts at wake can begin before the network is back. Wait up to a minute for a
-# default route, then run anyway; steps that need the network fail and are reported.
-attempts=0
-until route -n get default >/dev/null 2>&1 || [ "${attempts}" -ge 12 ]; do
-  attempts=$((attempts + 1))
-  sleep 5
-done
-
-update-all
+caffeinate -i update-all
 status=$?
 
 printf '\n==> update-all-unattended finished %s with exit status %s\n' "$(date)" "${status}"

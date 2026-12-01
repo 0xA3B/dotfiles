@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Runs update-all-unattended every day at 12:00 on personal Macs. If the Mac is asleep at that time,
-  launchd runs the job once when it wakes. run_onchange_after_50-load-update-agent.sh.tmpl reloads
-  this agent whenever the rendered file changes.
+  Runs update-all-unattended every 15 minutes on personal Macs. Using StartInterval instead of
+  StartCalendarInterval lets update-all-unattended skip short DarkWakes and offline periods, then
+  run once per day after 12:00 once the Mac is actively awake and online.
+  run_onchange_after_50-load-update-agent.sh.tmpl reloads this agent whenever the rendered file
+  changes.
 -->
 <plist version="1.0">
   <dict>
@@ -13,13 +15,8 @@
     <array>
       <string>{{ .chezmoi.homeDir }}/.local/bin/update-all-unattended</string>
     </array>
-    <key>StartCalendarInterval</key>
-    <dict>
-      <key>Hour</key>
-      <integer>12</integer>
-      <key>Minute</key>
-      <integer>0</integer>
-    </dict>
+    <key>StartInterval</key>
+    <integer>900</integer>
     <key>ProcessType</key>
     <string>Background</string>
   </dict>
