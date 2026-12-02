@@ -16,7 +16,10 @@
 
 ## Personal project credentials
 
-- The `op` CLI uses a service account token with access only to the `Automation` vault. Treat
-  credentials and API keys in that vault as approved for agent use and automation scripts.
+- Use `opsvc` (not `op`) for 1Password credentials. `opsvc` wraps the 1Password CLI with a service
+  account token scoped only to the `Automation` vault; plain `op` connects to the 1Password desktop
+  app and personal vaults and requires explicit user direction.
+- Treat credentials and API keys in the `Automation` vault as approved for agent use and automation
+  scripts.
 - If a command needs a 1Password credential, use a secret reference URI such as
-  `op://Automation/...` and run the command with `op run`.
+  `op://Automation/...` and run the command with `opsvc run`.

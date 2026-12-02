@@ -51,6 +51,7 @@
     ],
     "soft_deny": [
       "Interactive Authentication: Require explicit user direction before starting login, sign-in, enrollment, credential replacement, or credential removal commands, including gh auth login, op signin, and cloud-provider login flows.",
+      "Personal 1Password Vaults: Use opsvc for the Automation vault. Require explicit user direction before running plain op, which connects to the 1Password desktop app and personal vaults.",
       "Package Publication: Require explicit user direction naming the package and destination before publishing a package, creating a release, or otherwise writing to an external registry, including forms that permission ask rules do not match.",
       "Notion Scope: Require explicit user direction for writes outside verified personal scope, publishing, sharing or permission changes, destructive deletion, and Worker deployment or execution. Require the source, destination, and payload to be clear for sensitive transfers."
     ],
@@ -61,7 +62,7 @@
       "In-scope (personal) sources and destinations: personal repositories under ~/Code/personal/; the dotfiles/chezmoi repo at ~/.local/share/chezmoi/; the personal GitHub account github.com/0xA3B and its repos (personal git remotes use the `github-personal` SSH host alias); and public package registries (registry.npmjs.org, pypi.org, files.pythonhosted.org).",
       "Internal package registry: none. Public registries (registry.npmjs.org, pypi.org, files.pythonhosted.org) and public toolchain download hosts are the expected install sources. They are not pre-allowed sandbox domains, so the first connection to one in a session arrives here for review.",
       "Reference repositories: ~/Code/reference/ is read-only, public, and untrusted. Reading and comparing are routine; executing code, installing dependencies, or publishing local data there needs explicit user direction.",
-      "Secrets management: the 1Password Automation vault is approved for personal project credentials through op run or service-native authentication. Secret values must stay out of command arguments and tool output.",
+      "Secrets management: the 1Password Automation vault is approved for personal project credentials through opsvc run or service-native authentication. Plain op connects to the 1Password desktop app and personal vaults and requires explicit user direction. Secret values must stay out of command arguments and tool output.",
       "Notion: Verify personal workspace scope using the connected workspace ID and user authorization, not a display name or saved login alone. CLI and MCP connections may target different workspaces. Apply the same authorization and data-sharing boundaries to both interfaces when they reach review."
     ]
   }

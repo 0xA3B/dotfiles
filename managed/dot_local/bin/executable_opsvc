@@ -1,0 +1,26 @@
+#!/bin/sh
+# Run the 1Password CLI as the automation service account using the keychain
+# token scoped to the Automation vault, keeping it distinct from plain `op`
+# (which integrates with the 1Password desktop app and main vaults).
+if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
+  if token=$(security find-generic-password -s op-automation-token -w 2>/dev/null); then
+    OP_SERVICE_ACCOUNT_TOKEN=${token}
+    export OP_SERVICE_ACCOUNT_TOKEN
+  else
+    echo "opsvc: op-automation-token not found in keychain" >&2
+    exit 1
+  fi
+fi
+
+for real_op in "${HOMEBREW_PREFIX:-}/bin/op" /opt/homebrew/bin/op /usr/local/bin/op; do
+  if [ -x "${real_op}" ]; then
+    exec "${real_op}" "$@"
+  fi
+done
+
+if real_op=$(command -v op 2>/dev/null); then
+  exec "${real_op}" "$@"
+fi
+
+echo "opsvc: 1Password CLI binary not found" >&2
+exit 127

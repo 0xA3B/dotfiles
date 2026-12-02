@@ -86,9 +86,8 @@ More specific `AGENTS.md` files retain implementation details for their director
   | Shell configuration (`functions/`, `conf.d/`) | The behavior changes live shell state (environment variables, `source`, `exec`), is inherently shell-specific, or must run during shell startup.                                                                                  |
   | Interactive abbreviation or alias             | The behavior is only a keystroke convenience for an interactive shell.                                                                                                                                                            |
 
-- A shim that shadows a real binary's name, such as the `op` shim, changes behavior for every
-  process on the machine. Shadow deliberately and document why in the shim; give new commands
-  distinct names.
+- A shim that shadows a real binary's name changes behavior for every process on the machine. Shadow
+  deliberately and document why in the shim; give new commands distinct names, such as `opsvc`.
 - Write shims in POSIX `sh` while they stay thin wrappers. Move a shim to a self-contained,
   standard-library-only Python script once it grows configuration parsing or logic worth testing,
   such as `generate-completions`, and wire it into the Python lint, type-check, and test surface.

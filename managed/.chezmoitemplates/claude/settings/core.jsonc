@@ -128,9 +128,9 @@
       "Bash(gh release list *)",
       "Bash(gh release view *)",
       "Bash(gh auth status --active --hostname *)",
-      "Bash(op whoami)",
-      "Bash(op account list *)",
-      "Bash(op account get *)"
+      "Bash(opsvc whoami)",
+      "Bash(opsvc account list *)",
+      "Bash(opsvc account get *)"
     ],
     "deny": [
       "AskUserQuestion",
@@ -219,7 +219,7 @@
       "git submodule *",
       "gh pr checkout *",
       "gh repo clone *",
-      "op *",
+      "opsvc *",
       "codex *",
       "claude *",
       "aws *",
