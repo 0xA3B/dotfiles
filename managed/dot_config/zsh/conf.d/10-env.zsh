@@ -24,7 +24,7 @@ if [[ -z ${XDG_RUNTIME_DIR+x} ]]; then
 fi
 
 # Move-to-front keeps ~/.local/bin ahead of Homebrew in inherited PATHs so
-# shims there (e.g. the op service-account shim) shadow the real binaries.
+# shims there take precedence over system and Homebrew binaries.
 if [[ -d $HOME/.local/bin ]]; then
   path=("$HOME/.local/bin" ${path:#$HOME/.local/bin})
 fi

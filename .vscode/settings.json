@@ -27,7 +27,7 @@
     "**/dot_local/bin/executable_codex-commit": "shellscript",
     "**/dot_local/bin/executable_dotfiles": "python",
     "**/dot_local/bin/executable_generate-completions": "python",
-    "**/dot_local/bin/executable_op": "shellscript",
+    "**/dot_local/bin/executable_opsvc": "shellscript",
     "**/dot_local/bin/executable_tmx": "python",
     "**/dot_local/bin/executable_update-all": "shellscript",
     "**/dot_local/bin/executable_update-all-unattended": "shellscript",

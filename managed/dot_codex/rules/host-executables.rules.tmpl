@@ -39,9 +39,13 @@ host_executable(
     paths = [
         "/opt/homebrew/bin/op",
         "/usr/local/bin/op",
-        "{{ .chezmoi.homeDir }}/.local/bin/op",
         "{{ .chezmoi.homeDir }}/.local/share/mise/shims/op",
     ],
+)
+
+host_executable(
+    name = "opsvc",
+    paths = ["{{ .chezmoi.homeDir }}/.local/bin/opsvc"],
 )
 
 host_executable(

@@ -24,7 +24,7 @@ if not set -q XDG_RUNTIME_DIR
 end
 
 # --move keeps ~/.local/bin ahead of Homebrew in inherited PATHs so shims there
-# (e.g. the op service-account shim) shadow the real binaries.
+# take precedence over system and Homebrew binaries.
 fish_add_path --move --prepend --path "$HOME/.local/bin"
 
 set -gx PNPM_HOME "$XDG_DATA_HOME/pnpm"

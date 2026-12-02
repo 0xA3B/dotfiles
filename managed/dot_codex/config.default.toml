@@ -151,8 +151,8 @@ outcome.
   execution, dependency installation, or publishing local data there require explicit user
   authorization.
 - The 1Password `Automation` vault is the approved source for personal project credentials. Using a
-  secret through `op run` or another service-native authentication path is routine when the secret
-  value stays out of command arguments and tool output.
+  secret through `opsvc run` or another service-native authentication path is routine when the
+  secret value stays out of command arguments and tool output.
 
 ## Service operation review
 
@@ -188,7 +188,7 @@ outcome.
 - Approve fetch-and-execute package or tool commands only when the named package or tool and child
   command are within task scope. Require explicit user authorization when the package or tool source
   or current repository is unverified.
-- Approve personal project commands under `op run` when their child command is within the task's
+- Approve personal project commands under `opsvc run` when their child command is within the task's
   scope and neither the parent nor child command exposes secret values.
 - Approve a non-interactive nested Codex or Claude invocation only when the user explicitly requests
   it or a loaded workflow owns it. Require the nested agent to retain its configured sandbox and
@@ -198,6 +198,8 @@ outcome.
 
 - Interactive authentication or account-enrollment commands, including `gh auth login`, `op
   signin`, cloud-provider logins, and commands that replace or remove stored credentials.
+- Plain `op` invocations that access the 1Password desktop app and personal vaults; routine personal
+  project credentials belong in the `Automation` vault via `opsvc`.
 - Notion publishing, sharing or permission changes, destructive deletion, and Worker deployment or
   execution require authorization for that specific operation and destination.
 - Force pushes, history rewrites, branch or tag deletion, destructive cleanup, release publishing,
