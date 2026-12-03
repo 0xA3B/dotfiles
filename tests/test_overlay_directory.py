@@ -1,7 +1,4 @@
-"""Overlay directory reads against a real chezmoi binary, which renders the templates.
-
-CI installs no chezmoi, so these tests skip there.
-"""
+"""Overlay directory reads against a real chezmoi binary, which renders the templates."""
 
 import json
 import os
@@ -15,7 +12,7 @@ import tomlkit
 from chezmoi_modify.exceptions import ChezmoiModifyError
 from chezmoi_modify.source import read_overlay_directory
 
-pytestmark = pytest.mark.skipif(shutil.which("chezmoi") is None, reason="chezmoi is not on PATH")
+pytestmark = pytest.mark.usefixtures("require_chezmoi")
 
 MODIFY_SCRIPT = "private_dot_app/modify_private_settings.json.tmpl"
 OVERLAY_DIRECTORY = "private_dot_app/settings.json.d"

@@ -1,22 +1,9 @@
-import importlib.machinery
-import importlib.util
 import json
-from pathlib import Path
 
 import pytest
+from support import load_script
 
-_SCRIPT = (
-    Path(__file__).resolve().parent.parent
-    / "managed"
-    / "dot_local"
-    / "bin"
-    / "executable_generate-completions"
-)
-_loader = importlib.machinery.SourceFileLoader("generate_completions", str(_SCRIPT))
-_spec = importlib.util.spec_from_loader("generate_completions", _loader)
-assert _spec is not None
-gc = importlib.util.module_from_spec(_spec)
-_loader.exec_module(gc)
+gc = load_script("generate-completions")
 
 
 @pytest.fixture

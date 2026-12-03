@@ -2,7 +2,6 @@
 
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -126,7 +125,7 @@ def test_a_gateway_spend_limit_shows_beside_the_cost(tmp_path: Path) -> None:
     assert meters == f"cost {COST} 1.00 │ month {pie(4)} 50% $250.00/$500"
 
 
-@pytest.mark.skipif(shutil.which("chezmoi") is None, reason="chezmoi is not on PATH")
+@pytest.mark.usefixtures("require_chezmoi")
 @pytest.mark.parametrize(
     ("overlay", "work_machine", "command"),
     [
