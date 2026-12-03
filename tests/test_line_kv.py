@@ -91,11 +91,6 @@ def test_managed_overlay_rejects_non_assignment_lines() -> None:
         merge_managed_keys("", "not-an-assignment\n")
 
 
-def test_separator_must_not_be_empty() -> None:
-    with pytest.raises(ChezmoiModifyError, match="separator must not be empty"):
-        merge_managed_keys("", "key=value\n", separator="")
-
-
 def test_key_matching_uses_text_before_first_separator() -> None:
     live = dedent(
         """\
@@ -135,23 +130,3 @@ def test_merge_managed_keys_is_idempotent() -> None:
     second_result = merge_managed_keys(first_result.text, managed)
 
     assert second_result.text == first_result.text
-
-
-def test_merge_managed_keys_supports_non_default_separator() -> None:
-    live = dedent(
-        """\
-        key:old
-        other:local
-        key:duplicate
-        """,
-    )
-    managed = "key:managed\n"
-
-    result = merge_managed_keys(live, managed, separator=":")
-
-    assert result.text == dedent(
-        """\
-            key:managed
-            other:local
-            """,
-    )

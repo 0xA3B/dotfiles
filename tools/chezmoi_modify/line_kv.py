@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from chezmoi_modify.diagnostics import Diagnostic, MergeResult
 from chezmoi_modify.exceptions import ChezmoiModifyError
 
+_SEPARATOR = "="
+
 
 @dataclass(frozen=True)
 class _ManagedLine:
@@ -14,7 +16,7 @@ class _ManagedLine:
     text: str
 
 
-def merge_managed_keys(live: str, managed: str, *, separator: str = "=") -> MergeResult:
+def merge_managed_keys(live: str, managed: str) -> MergeResult:
     """Apply authoritative managed key/value lines to live text.
 
     The managed line text is canonical for managed keys. Existing managed keys
@@ -22,11 +24,7 @@ def merge_managed_keys(live: str, managed: str, *, separator: str = "=") -> Merg
     removed, missing managed keys are inserted as a top block, and unmanaged
     duplicate keys are preserved.
     """
-    if separator == "":
-        msg = "separator must not be empty"
-        raise ChezmoiModifyError(msg)
-
-    managed_lines = _parse_managed_lines(managed, separator)
+    managed_lines = _parse_managed_lines(managed)
     if not managed_lines:
         return MergeResult(
             text=_ensure_one_trailing_newline(live),
@@ -43,7 +41,7 @@ def merge_managed_keys(live: str, managed: str, *, separator: str = "=") -> Merg
     output_lines: list[str] = []
 
     for line in live.splitlines():
-        key = _assignment_key(line, separator)
+        key = _assignment_key(line)
         if key is None or key not in managed_by_key:
             output_lines.append(line)
             continue
@@ -59,7 +57,7 @@ def merge_managed_keys(live: str, managed: str, *, separator: str = "=") -> Merg
     return MergeResult(text=_lines_to_text(output_lines))
 
 
-def _parse_managed_lines(managed: str, separator: str) -> list[_ManagedLine]:
+def _parse_managed_lines(managed: str) -> list[_ManagedLine]:
     managed_lines: list[_ManagedLine] = []
     seen_keys: set[str] = set()
 
@@ -67,9 +65,9 @@ def _parse_managed_lines(managed: str, separator: str) -> list[_ManagedLine]:
         stripped = line.strip()
         if stripped == "" or stripped.startswith(("#", ";")):
             continue
-        key = _assignment_key(line, separator)
+        key = _assignment_key(line)
         if key is None:
-            msg = f"managed key/value line is missing separator {separator!r}: {line!r}"
+            msg = f"managed key/value line is missing separator {_SEPARATOR!r}: {line!r}"
             raise ChezmoiModifyError(msg)
         if key in seen_keys:
             msg = f"managed key/value overlay contains duplicate key: {key}"
@@ -80,10 +78,10 @@ def _parse_managed_lines(managed: str, separator: str) -> list[_ManagedLine]:
     return managed_lines
 
 
-def _assignment_key(line: str, separator: str) -> str | None:
-    if separator not in line:
+def _assignment_key(line: str) -> str | None:
+    if _SEPARATOR not in line:
         return None
-    key, _value = line.split(separator, maxsplit=1)
+    key, _value = line.split(_SEPARATOR, maxsplit=1)
     return key.strip(" \t")
 
 
