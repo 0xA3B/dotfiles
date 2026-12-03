@@ -77,8 +77,8 @@ More specific `AGENTS.md` files retain implementation details for their director
   is shell-specific or intentionally divergent.
 - Keep shell implementations idiomatic to their shell. Match user-facing behavior rather than
   syntax.
-- [`dot_local/bin`](dot_local/bin) holds POSIX `sh` shims applied to `~/.local/bin`, which the
-  shells keep first on `PATH`. Decide between a shim and shell configuration with this matrix:
+- [`dot_local/bin`](dot_local/bin) holds the shims applied to `~/.local/bin`, which the shells keep
+  first on `PATH`. Decide between a shim and shell configuration with this matrix:
 
   | Put it in                                     | When                                                                                                                                                                                                                              |
   | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -88,9 +88,13 @@ More specific `AGENTS.md` files retain implementation details for their director
 
 - A shim that shadows a real binary's name changes behavior for every process on the machine. Shadow
   deliberately and document why in the shim; give new commands distinct names, such as `opsvc`.
-- Write shims in POSIX `sh` while they stay thin wrappers. Move a shim to a self-contained,
-  standard-library-only Python script once it grows configuration parsing or logic worth testing,
-  such as `generate-completions`, and wire it into the Python lint, type-check, and test surface.
+- Write shims in POSIX `sh` while they stay thin wrappers. If a shim's logic orchestrates commands
+  or filters a JSON stream with `jq`, such as `update-all-unattended` or `codex-commit`, keep it in
+  shell, using bash when it needs arrays or `PIPESTATUS`. Otherwise, when a shim grows configuration
+  parsing or data-structure logic, move it to a self-contained, standard-library-only Python script,
+  such as `generate-completions`, and wire it into the Python lint and type-check surface. Test
+  every shim that holds logic, in either language, as [`tests/AGENTS.md`](../tests/AGENTS.md)
+  describes.
 
 ### Completions
 
