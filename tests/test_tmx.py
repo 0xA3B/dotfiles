@@ -156,19 +156,7 @@ def test_directory_names_are_distinct_and_do_not_expand_tmux_formats(
                 break
             time.sleep(0.05)
         assert result.returncode == 0, result.stderr
-        diagnostics = tmux_server(
-            "display-message",
-            "-p",
-            "-t",
-            target,
-            "start=#{pane_start_path} pid=#{pane_pid} cmd=#{pane_current_command}",
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
-        pid = diagnostics.split("pid=")[1].split()[0]
-        proc = Path(f"/proc/{pid}")
-        proc_cwd = (proc / "cwd").readlink() if proc.exists() else "?"
-        assert result.stdout.strip() == str(directory.resolve()), f"{diagnostics} cwd={proc_cwd}"
+        assert result.stdout.strip() == str(directory.resolve())
     result = tmux_server("list-sessions", "-F", "#{session_name}", capture_output=True, text=True)
     assert len(result.stdout.splitlines()) == 5
 
