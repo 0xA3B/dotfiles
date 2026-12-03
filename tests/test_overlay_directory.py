@@ -109,8 +109,13 @@ def test_reads_active_secondary_sources_alphabetically(
     ]
 
 
-def test_fails_when_an_active_secondary_source_is_not_a_git_checkout(repo: Path) -> None:
-    write(repo / "managed-work" / OVERLAY_DIRECTORY / "50-work.jsonc", "{}\n")
+@pytest.mark.parametrize("directory_exists", [False, True], ids=["absent", "not-a-git-checkout"])
+def test_fails_when_an_active_secondary_source_has_no_checkout(
+    repo: Path, *, directory_exists: bool
+) -> None:
+    write(repo / "managed" / OVERLAY_DIRECTORY / "10-core.jsonc", "{}\n")
+    if directory_exists:
+        write(repo / "managed-work" / OVERLAY_DIRECTORY / "50-work.jsonc", "{}\n")
 
     with pytest.raises(ChezmoiModifyError, match="active source work has no checkout"):
         read_overlay_directory(MODIFY_SCRIPT)
@@ -131,13 +136,6 @@ def test_accepts_an_overlay_directory_that_holds_only_hidden_files(repo: Path) -
     assert read_overlay_directory(MODIFY_SCRIPT) == [
         (f"personal:{OVERLAY_DIRECTORY}/10-core.jsonc", "{}\n"),
     ]
-
-
-def test_fails_when_an_active_secondary_source_has_no_checkout(repo: Path) -> None:
-    write(repo / "managed" / OVERLAY_DIRECTORY / "10-core.jsonc", "{}\n")
-
-    with pytest.raises(ChezmoiModifyError, match="active source work has no checkout"):
-        read_overlay_directory(MODIFY_SCRIPT)
 
 
 def test_fails_when_an_overlay_cannot_be_rendered(repo: Path) -> None:

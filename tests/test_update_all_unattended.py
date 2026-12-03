@@ -2,6 +2,7 @@ import os
 import shutil
 import subprocess
 import textwrap
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -184,8 +185,32 @@ def test_each_run_replaces_the_previous_log(home: Path) -> None:
     assert stamp_path(home).read_text().strip() == "2026-12-02"
 
 
-def test_skips_before_noon_without_stamping_or_creating_a_log(home: Path) -> None:
-    write_date_stub(home / ".local" / "bin", "2026-12-01", "08")
+def _before_noon(bin_dir: Path) -> None:
+    write_date_stub(bin_dir, "2026-12-01", "08")
+
+
+def _during_darkwake(bin_dir: Path) -> None:
+    # 9 = 0x1 (CPU) | 0x8 (Network), without 0x2 (Graphics)
+    write_ioreg_stub(bin_dir, capabilities=9)
+
+
+def _without_system_capabilities(bin_dir: Path) -> None:
+    write_ioreg_stub(bin_dir, capabilities=None)
+
+
+def _offline(bin_dir: Path) -> None:
+    write_stub(bin_dir, "curl", "exit 6\n")
+
+
+@pytest.mark.parametrize(
+    "gate",
+    [_before_noon, _during_darkwake, _without_system_capabilities, _offline],
+    ids=["before-noon", "darkwake", "no-system-capabilities", "offline"],
+)
+def test_a_closed_gate_skips_without_stamping_or_creating_a_log(
+    home: Path, gate: Callable[[Path], None]
+) -> None:
+    gate(home / ".local" / "bin")
 
     result = run_shim(home)
 
@@ -204,40 +229,6 @@ def test_skips_when_already_stamped_today_without_clobbering_the_log(home: Path)
     assert result.returncode == 0
     assert read_log(home) == "previous log\n"
     assert len(caffeinate_calls(home)) == 1
-
-
-def test_skips_during_darkwake_without_stamping_or_clobbering_the_log(home: Path) -> None:
-    # 9 = 0x1 (CPU) | 0x8 (Network), without 0x2 (Graphics)
-    write_ioreg_stub(home / ".local" / "bin", capabilities=9)
-
-    result = run_shim(home)
-
-    assert result.returncode == 0
-    assert not log_path(home).exists()
-    assert not stamp_path(home).exists()
-    assert caffeinate_calls(home) == []
-
-
-def test_skips_when_system_capabilities_cannot_be_read(home: Path) -> None:
-    write_ioreg_stub(home / ".local" / "bin", capabilities=None)
-
-    result = run_shim(home)
-
-    assert result.returncode == 0
-    assert not log_path(home).exists()
-    assert not stamp_path(home).exists()
-    assert caffeinate_calls(home) == []
-
-
-def test_skips_when_network_is_unreachable_without_stamping(home: Path) -> None:
-    write_stub(home / ".local" / "bin", "curl", "exit 6\n")
-
-    result = run_shim(home)
-
-    assert result.returncode == 0
-    assert not log_path(home).exists()
-    assert not stamp_path(home).exists()
-    assert caffeinate_calls(home) == []
 
 
 def test_force_bypasses_schedule_stamp_wake_and_network_gates(home: Path) -> None:
