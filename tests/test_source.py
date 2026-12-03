@@ -1,4 +1,3 @@
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -76,43 +75,71 @@ def test_read_source_text_raises_for_missing_file(
         read_source_text("missing.managed")
 
 
-def test_read_source_template_text_renders_with_chezmoi(
+def write_fake_chezmoi(path: Path, body: str) -> Path:
+    """Write a chezmoi stand-in that records its arguments, one per line, then runs `body`."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f'#!/bin/sh\nprintf \'%s\\n\' "$@" >"$CHEZMOI_ARGS_LOG"\n{body}')
+    path.chmod(0o755)
+    return path
+
+
+def write_template(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Write a template below a CHEZMOI_SOURCE_DIR and log fake chezmoi arguments beside it."""
+    template = tmp_path / "source" / "settings.managed.jsonc.tmpl"
+    template.parent.mkdir()
+    template.write_text('{"home": "{{ .chezmoi.homeDir }}"}\n', encoding="utf-8")
+    monkeypatch.setenv("CHEZMOI_SOURCE_DIR", str(template.parent))
+    monkeypatch.setenv("CHEZMOI_ARGS_LOG", str(tmp_path / "args.log"))
+    return template
+
+
+RENDERED = "printf '%s\\n' '{\"home\": \"/Users/example\"}'\n"
+
+
+def test_read_source_template_text_renders_with_chezmoi_on_path(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    source_dir = tmp_path / "source"
-    source_dir.mkdir()
-    template = source_dir / "settings.managed.jsonc.tmpl"
-    template.write_text('{"home": "{{ .chezmoi.homeDir }}"}\n', encoding="utf-8")
-    monkeypatch.setenv("CHEZMOI_SOURCE_DIR", str(source_dir))
+    template = write_template(monkeypatch, tmp_path)
+    write_fake_chezmoi(tmp_path / "bin" / "chezmoi", RENDERED)
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
     monkeypatch.delenv("CHEZMOI_EXECUTABLE", raising=False)
     monkeypatch.delenv("CHEZMOI_CONFIG_FILE", raising=False)
-
-    def fake_run(
-        args: list[str],
-        *,
-        check: bool,
-        capture_output: bool,
-        text: bool,
-    ) -> subprocess.CompletedProcess[str]:
-        assert args == [
-            "chezmoi",
-            "execute-template",
-            "--source",
-            str(source_dir),
-            "--file",
-            str(template),
-        ]
-        assert check is True
-        assert capture_output is True
-        assert text is True
-        return subprocess.CompletedProcess(args, 0, stdout='{"home": "/Users/example"}\n')
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
 
     assert read_source_template_text("settings.managed.jsonc.tmpl") == (
         '{"home": "/Users/example"}\n'
     )
+    assert (tmp_path / "args.log").read_text(encoding="utf-8").splitlines() == [
+        "execute-template",
+        "--source",
+        str(template.parent),
+        "--file",
+        str(template),
+    ]
+
+
+def test_read_source_template_text_uses_the_running_chezmoi_and_its_config(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    template = write_template(monkeypatch, tmp_path)
+    # A chezmoi run exports its own binary and config to the modify scripts it starts.
+    chezmoi = write_fake_chezmoi(tmp_path / "opt" / "chezmoi", RENDERED)
+    monkeypatch.setenv("CHEZMOI_EXECUTABLE", str(chezmoi))
+    monkeypatch.setenv("CHEZMOI_CONFIG_FILE", "/home/example/chezmoi.toml")
+
+    assert read_source_template_text("settings.managed.jsonc.tmpl") == (
+        '{"home": "/Users/example"}\n'
+    )
+    assert (tmp_path / "args.log").read_text(encoding="utf-8").splitlines() == [
+        "--config",
+        "/home/example/chezmoi.toml",
+        "execute-template",
+        "--source",
+        str(template.parent),
+        "--file",
+        str(template),
+    ]
 
 
 def test_read_source_template_text_reports_render_errors(
@@ -121,58 +148,13 @@ def test_read_source_template_text_reports_render_errors(
 ) -> None:
     source_dir = tmp_path / "source"
     source_dir.mkdir()
-    template = source_dir / "settings.managed.jsonc.tmpl"
-    template.write_text("{{ bad template }}\n", encoding="utf-8")
+    (source_dir / "settings.managed.jsonc.tmpl").write_text("{{ bad template }}\n")
+    chezmoi = write_fake_chezmoi(tmp_path / "chezmoi", "echo 'template failed' >&2\nexit 1\n")
     monkeypatch.setenv("CHEZMOI_SOURCE_DIR", str(source_dir))
+    monkeypatch.setenv("CHEZMOI_EXECUTABLE", str(chezmoi))
+    monkeypatch.setenv("CHEZMOI_ARGS_LOG", str(tmp_path / "args.log"))
 
-    def fake_run(
-        args: list[str],
-        *,
-        check: bool,
-        capture_output: bool,
-        text: bool,
-    ) -> subprocess.CompletedProcess[str]:
-        assert check is True
-        assert capture_output is True
-        assert text is True
-        raise subprocess.CalledProcessError(1, args, stderr="template failed")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-
-    with pytest.raises(ChezmoiModifyError, match="source template could not be rendered"):
+    with pytest.raises(
+        ChezmoiModifyError, match="source template could not be rendered: template failed"
+    ):
         read_source_template_text("settings.managed.jsonc.tmpl")
-
-
-def test_read_source_template_text_uses_the_running_chezmoi_and_its_config(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    source_dir = tmp_path / "source"
-    source_dir.mkdir()
-    template = source_dir / "settings.managed.jsonc.tmpl"
-    template.write_text("{}\n", encoding="utf-8")
-    monkeypatch.setenv("CHEZMOI_SOURCE_DIR", str(source_dir))
-    monkeypatch.setenv("CHEZMOI_EXECUTABLE", "/opt/chezmoi")
-    monkeypatch.setenv("CHEZMOI_CONFIG_FILE", "/home/example/chezmoi.toml")
-    calls: list[list[str]] = []
-
-    def fake_run(args: list[str], **_: object) -> subprocess.CompletedProcess[str]:
-        calls.append(args)
-        return subprocess.CompletedProcess(args, 0, stdout="{}\n")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-
-    read_source_template_text("settings.managed.jsonc.tmpl")
-
-    assert calls == [
-        [
-            "/opt/chezmoi",
-            "--config",
-            "/home/example/chezmoi.toml",
-            "execute-template",
-            "--source",
-            str(source_dir),
-            "--file",
-            str(template),
-        ],
-    ]

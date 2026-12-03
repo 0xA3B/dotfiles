@@ -2,23 +2,18 @@
 
 Quoted requirements come from the multi-source design handoff; docs/adr/0001 records the
 decision.
-CI has no chezmoi binary, so a fake subprocess.run stands in for chezmoi and git.
+A fake subprocess.run stands in for chezmoi and git, so a test can fail one source and check
+the exact commands each verb runs; test_dotfiles_chezmoi.py checks the fake against a real chezmoi.
 """
 
-import importlib.machinery
-import importlib.util
 import json
 import subprocess
 from pathlib import Path
 
 import pytest
+from support import load_script
 
-_SCRIPT = Path(__file__).resolve().parent.parent / "managed/dot_local/bin/executable_dotfiles"
-_loader = importlib.machinery.SourceFileLoader("dotfiles", str(_SCRIPT))
-_spec = importlib.util.spec_from_loader("dotfiles", _loader)
-assert _spec is not None
-dotfiles = importlib.util.module_from_spec(_spec)
-_loader.exec_module(dotfiles)
+dotfiles = load_script("dotfiles")
 
 URL = "https://git.example.invalid/dotfiles-work.git"
 

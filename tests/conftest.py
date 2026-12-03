@@ -1,9 +1,11 @@
 """Shared pytest fixtures."""
 
 import os
+import shutil
 import subprocess
 
 import pytest
+from support import skip_unless_ci
 
 # The variables that tie a Git command to one repository, such as GIT_DIR and GIT_INDEX_FILE.
 # Git sets some of them when it runs a hook, so the pre-push test run inherits them. Without this
@@ -24,3 +26,10 @@ def _isolate_git_from_the_calling_repository(monkeypatch: pytest.MonkeyPatch) ->
     for name in list(os.environ):
         if name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
             monkeypatch.delenv(name)
+
+
+@pytest.fixture
+def require_chezmoi() -> None:
+    """Skip a test that drives a real chezmoi when none is on PATH, except in CI."""
+    if shutil.which("chezmoi") is None:
+        skip_unless_ci("chezmoi is not on PATH")

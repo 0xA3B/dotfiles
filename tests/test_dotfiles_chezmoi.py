@@ -1,11 +1,10 @@
 """Smoke test of the dotfiles wrapper against a real chezmoi binary.
 
 test_dotfiles.py fakes chezmoi; this test checks the parts the fake assumes, such as the
-output of chezmoi source-path and chezmoi data. CI installs no chezmoi, so it skips there.
+output of chezmoi source-path and chezmoi data.
 """
 
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -14,7 +13,7 @@ import pytest
 
 _SCRIPT = Path(__file__).resolve().parent.parent / "managed/dot_local/bin/executable_dotfiles"
 
-pytestmark = pytest.mark.skipif(shutil.which("chezmoi") is None, reason="chezmoi is not on PATH")
+pytestmark = pytest.mark.usefixtures("require_chezmoi")
 
 
 def git(cwd: Path, *args: str) -> None:

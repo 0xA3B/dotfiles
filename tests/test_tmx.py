@@ -1,36 +1,21 @@
-import importlib.machinery
-import importlib.util
-import os
 import shutil
 import socket
 import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import NoReturn
 
 import pytest
+from support import load_script, skip_unless_ci
 
-_SCRIPT = Path(__file__).resolve().parent.parent / "managed/dot_local/bin/executable_tmx"
-_loader = importlib.machinery.SourceFileLoader("tmx", str(_SCRIPT))
-_spec = importlib.util.spec_from_loader("tmx", _loader)
-assert _spec is not None
-tmx = importlib.util.module_from_spec(_spec)
-_loader.exec_module(tmx)
-
-
-def _skip_unless_ci(reason: str) -> NoReturn:
-    """Skip locally, but fail in CI, which must run the tmux integration tests."""
-    if os.environ.get("CI"):
-        pytest.fail(reason)
-    pytest.skip(reason)
+tmx = load_script("tmx")
 
 
 @pytest.fixture
 def tmux_server(monkeypatch):
     binary = shutil.which("tmux")
     if binary is None:
-        _skip_unless_ci("tmux is required for session integration tests")
+        skip_unless_ci("tmux is required for session integration tests")
     run = subprocess.run
     # tmp_path is too long for a Unix socket path. A private socket and config also
     # isolate the server from personal sessions.
@@ -42,7 +27,7 @@ def tmux_server(monkeypatch):
             with socket.socket(socket.AF_UNIX) as probe:
                 probe.bind(str(server_socket))
         except PermissionError as error:
-            _skip_unless_ci(f"cannot create tmux socket {server_socket}: {error}")
+            skip_unless_ci(f"cannot create tmux socket {server_socket}: {error}")
         server_socket.unlink()
         config = Path(scratch) / "tmux.conf"
         config.write_text("set -g default-shell /bin/sh\nset -g default-command 'sleep 60'\n")
@@ -171,19 +156,7 @@ def test_directory_names_are_distinct_and_do_not_expand_tmux_formats(
                 break
             time.sleep(0.05)
         assert result.returncode == 0, result.stderr
-        diagnostics = tmux_server(
-            "display-message",
-            "-p",
-            "-t",
-            target,
-            "start=#{pane_start_path} pid=#{pane_pid} cmd=#{pane_current_command}",
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
-        pid = diagnostics.split("pid=")[1].split()[0]
-        proc = Path(f"/proc/{pid}")
-        proc_cwd = (proc / "cwd").readlink() if proc.exists() else "?"
-        assert result.stdout.strip() == str(directory.resolve()), f"{diagnostics} cwd={proc_cwd}"
+        assert result.stdout.strip() == str(directory.resolve())
     result = tmux_server("list-sessions", "-F", "#{session_name}", capture_output=True, text=True)
     assert len(result.stdout.splitlines()) == 5
 

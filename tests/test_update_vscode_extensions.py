@@ -2,30 +2,17 @@ import copy
 import email.message
 import gzip
 import http.client
-import importlib.machinery
-import importlib.util
 import io
 import json
 import subprocess
 import time
 import urllib.error
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import pytest
+from support import load_script
 
-_SCRIPT = (
-    Path(__file__).resolve().parent.parent
-    / "managed"
-    / "dot_local"
-    / "bin"
-    / "executable_update-vscode-extensions"
-)
-_loader = importlib.machinery.SourceFileLoader("vscode_extensions_update", str(_SCRIPT))
-_spec = importlib.util.spec_from_loader("vscode_extensions_update", _loader)
-assert _spec is not None
-veu = importlib.util.module_from_spec(_spec)
-_loader.exec_module(veu)
+veu = load_script("update-vscode-extensions")
 
 NOW = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
 # Marketplace extensionquery flags: IncludeVersions and IncludeVersionProperties.
