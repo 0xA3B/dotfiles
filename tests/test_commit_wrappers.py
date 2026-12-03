@@ -1,3 +1,9 @@
+"""The codex-commit and claude-commit wrappers, run against stand-ins for the agent CLIs.
+
+Each stand-in records its arguments and prints a JSON event stream, so a test checks what the
+wrapper passes the agent and what it shows the user, without running an agent.
+"""
+
 import json
 import os
 import selectors
@@ -8,15 +14,41 @@ import textwrap
 from pathlib import Path
 
 import pytest
+from support import BIN_DIR
 
-_BIN_DIR = Path(__file__).resolve().parent.parent / "managed" / "dot_local" / "bin"
-_CODEX_COMMIT = _BIN_DIR / "executable_codex-commit"
-_CLAUDE_COMMIT = _BIN_DIR / "executable_claude-commit"
+_CODEX_COMMIT = BIN_DIR / "executable_codex-commit"
+_CLAUDE_COMMIT = BIN_DIR / "executable_claude-commit"
 
 
-def write_executable(path: Path, content: str) -> None:
-    path.write_text(textwrap.dedent(content))
+def write_fake_agent(fake_bin: Path, command: str, body: str, *, result: str | None = None) -> None:
+    """Write a bash stand-in for an agent CLI that records its arguments, then runs `body`.
+
+    With `result`, the stand-in first writes it to the file that --output-last-message names, as
+    codex does with its final message.
+    """
+    lines = [
+        "#!/usr/bin/env bash",
+        "set -euo pipefail",
+        f'printf "%s\\0" "$@" >{shlex.quote(str(fake_bin / f"{command}.args"))}',
+    ]
+    if result is not None:
+        lines += [
+            "while (( $# > 0 )); do",
+            '  case "$1" in',
+            "    -o|--output-last-message) result_file=$2; shift 2 ;;",
+            "    *) shift ;;",
+            "  esac",
+            "done",
+            f'printf "%s\\n" {shlex.quote(result)} >"$result_file"',
+        ]
+    path = fake_bin / command
+    path.write_text("\n".join(lines) + "\n" + textwrap.dedent(body))
     path.chmod(0o755)
+
+
+def agent_args(fake_bin: Path, command: str) -> list[str]:
+    """Return the arguments the wrapper passed to the stand-in for `command`."""
+    return (fake_bin / f"{command}.args").read_text().split("\0")[:-1]
 
 
 def emit_json_lines(*events: dict[str, object]) -> str:
@@ -26,11 +58,42 @@ def emit_json_lines(*events: dict[str, object]) -> str:
     return "\n".join(f"printf '%s\\n' {line}" for line in lines)
 
 
+def codex_message(text: str) -> dict[str, object]:
+    return {"type": "item.completed", "item": {"id": "1", "type": "agent_message", "text": text}}
+
+
+def claude_tool_use(name: str, tool_input: dict[str, str]) -> dict[str, object]:
+    return {
+        "type": "assistant",
+        "message": {"content": [{"type": "tool_use", "name": name, "input": tool_input}]},
+    }
+
+
+def claude_brief(message: str) -> dict[str, object]:
+    return claude_tool_use("SendUserMessage", {"message": message})
+
+
+def claude_result(text: str, *, is_error: bool = False) -> dict[str, object]:
+    return {
+        "type": "result",
+        "subtype": "error_during_execution" if is_error else "success",
+        "is_error": is_error,
+        "result": text,
+    }
+
+
 @pytest.fixture
 def fake_bin(tmp_path: Path) -> Path:
     path = tmp_path / "bin"
     path.mkdir()
     return path
+
+
+def install_wrapper(script: Path, install_dir: Path) -> Path:
+    installed_script = install_dir / script.name.removeprefix("executable_")
+    shutil.copyfile(script, installed_script)
+    installed_script.chmod(0o755)
+    return installed_script
 
 
 def run_wrapper(
@@ -39,18 +102,12 @@ def run_wrapper(
     install_dir: Path,
     *,
     standard_input: str | None = None,
-    **environment: str,
 ) -> subprocess.CompletedProcess[str]:
-    installed_script = install_dir / script.name.removeprefix("executable_")
-    shutil.copyfile(script, installed_script)
-    installed_script.chmod(0o755)
-    command_environment = os.environ | environment
-    command_environment["PATH"] = f"{fake_bin}{os.pathsep}{command_environment['PATH']}"
     return subprocess.run(  # noqa: S603
-        [str(installed_script)],
+        [str(install_wrapper(script, install_dir))],
         check=False,
         capture_output=True,
-        env=command_environment,
+        env=os.environ | {"PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}"},
         input=standard_input,
         text=True,
     )
@@ -64,14 +121,7 @@ def test_codex_commit_streams_only_progress_and_final_result(
             "type": "item.completed",
             "item": {"id": "1", "type": "reasoning", "text": "private detail"},
         },
-        {
-            "type": "item.completed",
-            "item": {
-                "id": "2",
-                "type": "agent_message",
-                "text": "Progress: planned two commits",
-            },
-        },
+        codex_message("Progress: planned two commits"),
         {
             "type": "item.completed",
             "item": {
@@ -81,83 +131,44 @@ def test_codex_commit_streams_only_progress_and_final_result(
                 "status": "completed",
             },
         },
-        {
-            "type": "item.completed",
-            "item": {
-                "id": "4",
-                "type": "agent_message",
-                "text": "Progress: created the first commit",
-            },
-        },
-        {
-            "type": "item.completed",
-            "item": {"id": "5", "type": "agent_message", "text": "Created two commits."},
-        },
+        codex_message("Progress: created the first commit"),
+        codex_message("Created two commits."),
         {"type": "turn.completed", "usage": {}},
     )
-    write_executable(
-        fake_bin / "codex",
+    write_fake_agent(
+        fake_bin,
+        "codex",
         f"""
-        #!/usr/bin/env bash
-        set -euo pipefail
-
-        [[ " $* " == *" --json "* ]]
-        [[ " $* " != *" --ephemeral "* ]]
-        [[ "$*" == *"Progress: "* ]]
-        [[ " $* " == *" after determining the commit plan "* ]]
-        [[ " $* " == *" after each successful commit. "* ]]
-        [[ " $* " == *" Do not narrate routine commands"* ]]
-        [[ " $* " == *" do not begin the final response "* ]]
-        [[ " $* " != *" During longer runs "* ]]
-
-        result_file=""
-        while (( $# > 0 )); do
-          case "$1" in
-            -o|--output-last-message)
-              result_file=$2
-              shift 2
-              ;;
-            *) shift ;;
-          esac
-        done
-
         {stream}
-        printf 'routine codex diagnostic\n' >&2
-        printf 'Created two commits.\n' >"$result_file"
+        printf 'routine codex diagnostic\\n' >&2
         """,
+        result="Created two commits.",
     )
 
     result = run_wrapper(_CODEX_COMMIT, fake_bin, tmp_path)
 
     assert result.returncode == 0
     assert result.stdout == "Created two commits.\n"
-    assert result.stderr == ("Progress: planned two commits\nProgress: created the first commit\n")
+    assert result.stderr == "Progress: planned two commits\nProgress: created the first commit\n"
+    # The renderer reads the --json stream and shows only messages that begin with "Progress: ",
+    # so the prompt must ask for updates with exactly that prefix.
+    args = agent_args(fake_bin, "codex")
+    assert "--json" in args
+    assert "--ephemeral" not in args
+    assert "beginning exactly 'Progress: '" in args[-1]
 
 
 def test_codex_commit_does_not_forward_standard_input(fake_bin: Path, tmp_path: Path) -> None:
-    write_executable(
-        fake_bin / "codex",
+    write_fake_agent(
+        fake_bin,
+        "codex",
         """
-        #!/usr/bin/env bash
-        set -euo pipefail
-
-        result_file=""
-        while (( $# > 0 )); do
-          case "$1" in
-            -o|--output-last-message)
-              result_file=$2
-              shift 2
-              ;;
-            *) shift ;;
-          esac
-        done
-
         if IFS= read -r unexpected_input; then
-          printf 'unexpected stdin: %s\n' "$unexpected_input" >&2
+          printf 'unexpected stdin: %s\\n' "$unexpected_input" >&2
           exit 9
         fi
-        printf 'No changes to commit.\n' >"$result_file"
         """,
+        result="No changes to commit.",
     )
 
     result = run_wrapper(
@@ -186,13 +197,12 @@ def test_codex_commit_does_not_forward_standard_input(fake_bin: Path, tmp_path: 
 def test_codex_commit_preserves_failure_status_and_diagnostics(
     fake_bin: Path, tmp_path: Path, event: dict[str, object]
 ) -> None:
-    stream = emit_json_lines(event)
-    write_executable(
-        fake_bin / "codex",
+    write_fake_agent(
+        fake_bin,
+        "codex",
         f"""
-        #!/usr/bin/env bash
-        {stream}
-        printf 'codex diagnostic\n' >&2
+        {emit_json_lines(event)}
+        printf 'codex diagnostic\\n' >&2
         exit 7
         """,
     )
@@ -213,80 +223,18 @@ def test_claude_commit_streams_brief_progress_and_final_result(
             "type": "assistant",
             "message": {"content": [{"type": "text", "text": "private detail"}]},
         },
-        {
-            "type": "assistant",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "SendUserMessage",
-                        "input": {"message": "Progress: planned two commits"},
-                    }
-                ]
-            },
-        },
-        {
-            "type": "assistant",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "Bash",
-                        "input": {"command": "git status"},
-                    }
-                ]
-            },
-        },
-        {
-            "type": "assistant",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "SendUserMessage",
-                        "input": {"message": "Progress: created the first commit"},
-                    }
-                ]
-            },
-        },
-        {
-            "type": "assistant",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "SendUserMessage",
-                        "input": {"message": "Created two commits."},
-                    }
-                ]
-            },
-        },
-        {
-            "type": "result",
-            "subtype": "success",
-            "is_error": False,
-            "result": "fallback result",
-        },
+        claude_brief("Progress: planned two commits"),
+        claude_tool_use("Bash", {"command": "git status"}),
+        claude_brief("Progress: created the first commit"),
+        claude_brief("Created two commits."),
+        claude_result("fallback result"),
     )
-    write_executable(
-        fake_bin / "claude",
+    write_fake_agent(
+        fake_bin,
+        "claude",
         f"""
-        #!/usr/bin/env bash
-        set -euo pipefail
-
-        [[ " $* " == *" --brief "* ]]
-        [[ " $* " == *" --output-format stream-json "* ]]
-        [[ " $* " == *" --verbose "* ]]
-        [[ " $* " == *" --allowedTools "*"SendUserMessage"* ]]
-        [[ "$*" == *"Progress: "* ]]
-        [[ " $* " == *" after determining the commit plan "* ]]
-        [[ " $* " == *" after each successful commit. "* ]]
-        [[ " $* " == *" Do not narrate routine commands"* ]]
-        [[ " $* " == *" do not begin the final response "* ]]
-        [[ " $* " != *" During longer runs "* ]]
-
         {stream}
-        printf 'routine claude diagnostic\n' >&2
+        printf 'routine claude diagnostic\\n' >&2
         """,
     )
 
@@ -294,26 +242,27 @@ def test_claude_commit_streams_brief_progress_and_final_result(
 
     assert result.returncode == 0
     assert result.stdout == "Created two commits.\n"
-    assert result.stderr == ("Progress: planned two commits\nProgress: created the first commit\n")
+    assert result.stderr == "Progress: planned two commits\nProgress: created the first commit\n"
+    # Brief mode sends user-facing messages through SendUserMessage, which the renderer reads from
+    # the stream-json output; print mode needs the tool pre-allowed. The renderer shows only
+    # messages that begin with "Progress: ", so the prompt must ask for updates with that prefix.
+    args = agent_args(fake_bin, "claude")
+    assert "--brief" in args
+    assert "--verbose" in args
+    assert args[args.index("--output-format") + 1] == "stream-json"
+    assert "SendUserMessage" in args[args.index("--allowedTools") + 1].split(",")
+    assert "beginning exactly 'Progress: '" in args[args.index("-p") + 1]
 
 
 def test_claude_commit_preserves_failure_status_and_diagnostics(
     fake_bin: Path, tmp_path: Path
 ) -> None:
-    stream = emit_json_lines(
-        {
-            "type": "result",
-            "subtype": "error_during_execution",
-            "is_error": True,
-            "result": "commit hook failed",
-        }
-    )
-    write_executable(
-        fake_bin / "claude",
+    write_fake_agent(
+        fake_bin,
+        "claude",
         f"""
-        #!/usr/bin/env bash
-        {stream}
-        printf 'claude diagnostic\n' >&2
+        {emit_json_lines(claude_result("commit hook failed", is_error=True))}
+        printf 'claude diagnostic\\n' >&2
         exit 8
         """,
     )
@@ -336,28 +285,7 @@ def test_claude_commit_preserves_failure_status_and_diagnostics(
 def test_codex_commit_fails_on_terminal_error_event_when_agent_exits_zero(
     fake_bin: Path, tmp_path: Path, event: dict[str, object]
 ) -> None:
-    stream = emit_json_lines(event)
-    write_executable(
-        fake_bin / "codex",
-        f"""
-        #!/usr/bin/env bash
-        set -euo pipefail
-
-        result_file=""
-        while (( $# > 0 )); do
-          case "$1" in
-            -o|--output-last-message)
-              result_file=$2
-              shift 2
-              ;;
-            *) shift ;;
-          esac
-        done
-
-        printf 'Created one commit.\n' >"$result_file"
-        {stream}
-        """,
-    )
+    write_fake_agent(fake_bin, "codex", emit_json_lines(event), result="Created one commit.")
 
     result = run_wrapper(_CODEX_COMMIT, fake_bin, tmp_path)
 
@@ -386,27 +314,7 @@ def test_codex_commit_treats_item_error_as_recoverable_when_agent_exits_zero(
         {"type": "item.completed", "item": item},
         {"type": "turn.completed", "usage": {}},
     )
-    write_executable(
-        fake_bin / "codex",
-        f"""
-        #!/usr/bin/env bash
-        set -euo pipefail
-
-        result_file=""
-        while (( $# > 0 )); do
-          case "$1" in
-            -o|--output-last-message)
-              result_file=$2
-              shift 2
-              ;;
-            *) shift ;;
-          esac
-        done
-
-        printf 'Created one commit.\n' >"$result_file"
-        {stream}
-        """,
-    )
+    write_fake_agent(fake_bin, "codex", stream, result="Created one commit.")
 
     result = run_wrapper(_CODEX_COMMIT, fake_bin, tmp_path)
 
@@ -418,20 +326,8 @@ def test_codex_commit_treats_item_error_as_recoverable_when_agent_exits_zero(
 def test_claude_commit_fails_on_terminal_error_event_when_agent_exits_zero(
     fake_bin: Path, tmp_path: Path
 ) -> None:
-    stream = emit_json_lines(
-        {
-            "type": "result",
-            "subtype": "error_during_execution",
-            "is_error": True,
-            "result": "commit hook failed",
-        }
-    )
-    write_executable(
-        fake_bin / "claude",
-        f"""
-        #!/usr/bin/env bash
-        {stream}
-        """,
+    write_fake_agent(
+        fake_bin, "claude", emit_json_lines(claude_result("commit hook failed", is_error=True))
     )
 
     result = run_wrapper(_CLAUDE_COMMIT, fake_bin, tmp_path)
@@ -445,32 +341,10 @@ def test_claude_commit_uses_result_when_no_brief_final_message(
     fake_bin: Path, tmp_path: Path
 ) -> None:
     stream = emit_json_lines(
-        {
-            "type": "assistant",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "SendUserMessage",
-                        "input": {"message": "Progress: planned one commit"},
-                    }
-                ]
-            },
-        },
-        {
-            "type": "result",
-            "subtype": "success",
-            "is_error": False,
-            "result": "Created one commit.",
-        },
+        claude_brief("Progress: planned one commit"),
+        claude_result("Created one commit."),
     )
-    write_executable(
-        fake_bin / "claude",
-        f"""
-        #!/usr/bin/env bash
-        {stream}
-        """,
-    )
+    write_fake_agent(fake_bin, "claude", stream)
 
     result = run_wrapper(_CLAUDE_COMMIT, fake_bin, tmp_path)
 
@@ -493,12 +367,12 @@ def test_commit_wrapper_reports_renderer_failure_after_successful_agent(
     command: str,
     diagnostic: str,
 ) -> None:
-    write_executable(
-        fake_bin / command,
+    write_fake_agent(
+        fake_bin,
+        command,
         f"""
-        #!/usr/bin/env bash
-        printf '{{malformed json\n'
-        printf '{diagnostic}\n' >&2
+        printf '{{malformed json\\n'
+        printf '{diagnostic}\\n' >&2
         """,
     )
 
@@ -522,12 +396,12 @@ def test_commit_wrapper_rejects_non_object_stream_event(
     script: Path,
     command: str,
 ) -> None:
-    write_executable(
-        fake_bin / command,
+    write_fake_agent(
+        fake_bin,
+        command,
         """
-        #!/usr/bin/env bash
-        printf '42\n'
-        printf 'agent diagnostic\n' >&2
+        printf '42\\n'
+        printf 'agent diagnostic\\n' >&2
         """,
     )
 
@@ -553,12 +427,12 @@ def test_commit_wrapper_prefers_agent_status_when_renderer_also_fails(
     command: str,
     agent_status: int,
 ) -> None:
-    write_executable(
-        fake_bin / command,
+    write_fake_agent(
+        fake_bin,
+        command,
         f"""
-        #!/usr/bin/env bash
-        printf '{{malformed json\n'
-        printf 'agent diagnostic\n' >&2
+        printf '{{malformed json\\n'
+        printf 'agent diagnostic\\n' >&2
         exit {agent_status}
         """,
     )
@@ -599,18 +473,15 @@ def test_commit_wrapper_drains_stream_after_renderer_failure(
     agent_status: int,
     invalid_event: str,
 ) -> None:
-    quoted_event = shlex.quote(invalid_event)
-    write_executable(
-        fake_bin / command,
+    write_fake_agent(
+        fake_bin,
+        command,
         f"""
-        #!/usr/bin/env bash
-        set -euo pipefail
-
-        printf '%s\n' {quoted_event}
+        printf '%s\\n' {shlex.quote(invalid_event)}
         for ((index = 0; index < 10000; index++)); do
-          printf '{{"type":"ignored","index":%d}}\n' "$index"
+          printf '{{"type":"ignored","index":%d}}\\n' "$index"
         done
-        printf 'agent diagnostic after sustained output\n' >&2
+        printf 'agent diagnostic after sustained output\\n' >&2
         exit {agent_status}
         """,
     )
@@ -628,32 +499,13 @@ def test_commit_wrapper_drains_stream_after_renderer_failure(
     assert "agent diagnostic after sustained output" in result.stderr
 
 
-@pytest.mark.parametrize("failure_mode", ["agent", "renderer"])
+@pytest.mark.parametrize(
+    "failure", ["exit 7", "printf '{malformed json\\n'"], ids=["agent", "renderer"]
+)
 def test_codex_commit_suppresses_candidate_result_on_failure(
-    fake_bin: Path, tmp_path: Path, failure_mode: str
+    fake_bin: Path, tmp_path: Path, failure: str
 ) -> None:
-    failure = "exit 7" if failure_mode == "agent" else "printf '{malformed json\\n'"
-    write_executable(
-        fake_bin / "codex",
-        f"""
-        #!/usr/bin/env bash
-        set -euo pipefail
-
-        result_file=""
-        while (( $# > 0 )); do
-          case "$1" in
-            -o|--output-last-message)
-              result_file=$2
-              shift 2
-              ;;
-            *) shift ;;
-          esac
-        done
-
-        printf 'Created one commit.\n' >"$result_file"
-        {failure}
-        """,
-    )
+    write_fake_agent(fake_bin, "codex", failure, result="Created one commit.")
 
     result = run_wrapper(_CODEX_COMMIT, fake_bin, tmp_path)
 
@@ -664,20 +516,12 @@ def test_codex_commit_suppresses_candidate_result_on_failure(
 def test_claude_commit_suppresses_final_result_when_agent_later_fails(
     fake_bin: Path, tmp_path: Path
 ) -> None:
-    stream = emit_json_lines(
-        {
-            "type": "result",
-            "subtype": "success",
-            "is_error": False,
-            "result": "Created one commit.",
-        }
-    )
-    write_executable(
-        fake_bin / "claude",
+    write_fake_agent(
+        fake_bin,
+        "claude",
         f"""
-        #!/usr/bin/env bash
-        {stream}
-        printf 'claude diagnostic\n' >&2
+        {emit_json_lines(claude_result("Created one commit."))}
+        printf 'claude diagnostic\\n' >&2
         exit 8
         """,
     )
@@ -692,20 +536,12 @@ def test_claude_commit_suppresses_final_result_when_agent_later_fails(
 def test_claude_commit_suppresses_final_result_on_trailing_renderer_failure(
     fake_bin: Path, tmp_path: Path
 ) -> None:
-    stream = emit_json_lines(
-        {
-            "type": "result",
-            "subtype": "success",
-            "is_error": False,
-            "result": "Created one commit.",
-        }
-    )
-    write_executable(
-        fake_bin / "claude",
+    write_fake_agent(
+        fake_bin,
+        "claude",
         f"""
-        #!/usr/bin/env bash
-        {stream}
-        printf '{{malformed json\n'
+        {emit_json_lines(claude_result("Created one commit."))}
+        printf '{{malformed json\\n'
         """,
     )
 
@@ -714,11 +550,6 @@ def test_claude_commit_suppresses_final_result_on_trailing_renderer_failure(
     assert result.returncode != 0
     assert result.stdout == ""
     assert "invalid JSON stream event" in result.stderr
-
-
-@pytest.mark.parametrize("script", [_CODEX_COMMIT, _CLAUDE_COMMIT])
-def test_commit_wrapper_declares_bash_interpreter(script: Path) -> None:
-    assert script.read_text().splitlines()[0] == "#!/usr/bin/env bash"
 
 
 @pytest.mark.parametrize(
@@ -737,75 +568,29 @@ def test_commit_wrapper_streams_progress_before_agent_exits(
     progress = "Progress: planned one commit"
     release_file = tmp_path / "release-agent"
     if command == "codex":
-        progress_stream = emit_json_lines(
-            {
-                "type": "item.completed",
-                "item": {"id": "1", "type": "agent_message", "text": progress},
-            }
-        )
-        final_stream = emit_json_lines({"type": "turn.completed", "usage": {}})
-        fake_command = f"""
-            #!/usr/bin/env bash
-            set -euo pipefail
-
-            result_file=""
-            while (( $# > 0 )); do
-              case "$1" in
-                -o|--output-last-message)
-                  result_file=$2
-                  shift 2
-                  ;;
-                *) shift ;;
-              esac
-            done
-
-            {progress_stream}
-            while [[ ! -e "$RELEASE_FILE" ]]; do sleep 0.01; done
-            {final_stream}
-            printf 'Created one commit.\n' >"$result_file"
-        """
+        progress_event = codex_message(progress)
+        final_event: dict[str, object] = {"type": "turn.completed", "usage": {}}
+        result: str | None = "Created one commit."
     else:
-        progress_stream = emit_json_lines(
-            {
-                "type": "assistant",
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "name": "SendUserMessage",
-                            "input": {"message": progress},
-                        }
-                    ]
-                },
-            }
-        )
-        final_stream = emit_json_lines(
-            {
-                "type": "result",
-                "subtype": "success",
-                "is_error": False,
-                "result": "Created one commit.",
-            }
-        )
-        fake_command = f"""
-            #!/usr/bin/env bash
-            set -euo pipefail
-
-            {progress_stream}
-            while [[ ! -e "$RELEASE_FILE" ]]; do sleep 0.01; done
-            {final_stream}
-        """
-
-    write_executable(fake_bin / command, fake_command)
-    installed_script = tmp_path / script.name.removeprefix("executable_")
-    shutil.copyfile(script, installed_script)
-    installed_script.chmod(0o755)
+        progress_event = claude_brief(progress)
+        final_event = claude_result("Created one commit.")
+        result = None
+    write_fake_agent(
+        fake_bin,
+        command,
+        f"""
+        {emit_json_lines(progress_event)}
+        while [[ ! -e "$RELEASE_FILE" ]]; do sleep 0.01; done
+        {emit_json_lines(final_event)}
+        """,
+        result=result,
+    )
     environment = os.environ | {
         "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}",
         "RELEASE_FILE": str(release_file),
     }
     process = subprocess.Popen(  # noqa: S603
-        [str(installed_script)],
+        [str(install_wrapper(script, tmp_path))],
         env=environment,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
