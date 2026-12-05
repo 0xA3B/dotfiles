@@ -25,7 +25,10 @@
     "engineering@0xa3b-marketplace": true
   },
   "env": {
+    // Homebrew updates the binary. Blocking nonessential traffic also turns off the built-in
+    // updater, which stops plugin auto-updates, so FORCE_AUTOUPDATE_PLUGINS turns them back on.
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "FORCE_AUTOUPDATE_PLUGINS": "1",
     // Fallback subagent model; a dispatch-time `model` argument or agent frontmatter overrides it.
     "CLAUDE_CODE_SUBAGENT_MODEL": "opus"
   },
