@@ -36,15 +36,15 @@
     "enabled": true,
     "mode": "hold"
   },
-  "autoCompactWindow": 500000,
+  "autoCompactWindow": "auto",
   // Core sets effort only for models whose accounts agree; account overlays set the rest.
   "modelSettings": {
     "claude-opus-5-5": {
-      "autoCompactWindow": 500000
+      "autoCompactWindow": "auto"
     },
     "claude-sonnet-5-5": {
       "effortLevel": "high",
-      "autoCompactWindow": 500000
+      "autoCompactWindow": "auto"
     },
     "claude-haiku-5-5": {
       "effortLevel": "high",
