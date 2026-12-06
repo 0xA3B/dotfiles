@@ -109,13 +109,20 @@ More specific `AGENTS.md` files retain implementation details for their director
 
 ## Editor Conventions
 
-- [`dot_config/nvim`](dot_config/nvim) and the
-  [managed VS Code settings](<private_Library/private_Application Support/private_Code/User>) both
-  provide Vim-style editing.
-- Keep portable, environment-agnostic Vim keybindings, such as `jj` to exit insert mode,
-  clear-search, and open-line, in sync between Neovim and the VS Code Vim extension.
-- Keep environment-specific behavior where it belongs. Neovim Lua and plugin maps, including LSP,
-  terminal-mode, and buffer navigation, stay in `init.lua`; VS Code host concerns, including
-  `vim.handleKeys`, extension affinity, and formatter wiring, stay in the VS Code settings.
-- The VS Code Vim extension only uses Neovim to execute Ex commands; it does not read `init.lua`
-  keymaps. Shared keybindings must therefore be defined in both places.
+- [`dot_vimrc`](dot_vimrc) configures plain Vim as a basic editor with no plugins.
+  [`dot_config/nvim`](dot_config/nvim) is a light terminal IDE. The
+  [managed VS Code settings](<private_Library/private_Application Support/private_Code/User>)
+  configure the main editor, with Vim-style editing from the VS Code Vim extension.
+- Give a key the same meaning in all three editors. When you add or change a mapping in one editor,
+  make the matching change in the other two, or leave the key unmapped where the editor has no
+  equivalent feature.
+- Define the leader and each remap built only from Vim keys, such as `jj` to exit insert mode,
+  clear-search, and open-line, in [`dot_config/vim/keymaps.vim`](dot_config/vim/keymaps.vim), which
+  Vim and Neovim both source. The VS Code Vim extension cannot read that file and runs Neovim only
+  for Ex commands, so repeat each of those remaps in the VS Code settings.
+- Keep each editor's implementation of a key, and its host-only settings, in its own configuration.
+  Put Neovim plugin and language-server mappings under `dot_config/nvim`, not in
+  `dot_config/vim/keymaps.vim`, and keep VS Code host settings, such as `vim.handleKeys` and
+  extension affinity, in the VS Code settings.
+- When you change a formatter, a format-on-save default, or a language-server setting in
+  `dot_config/nvim` or in the managed VS Code settings, make the matching change in the other.
