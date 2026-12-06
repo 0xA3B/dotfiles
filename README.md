@@ -206,6 +206,17 @@ update-all-unattended --force
 launchctl bootout "gui/$(id -u)/io.github.0xa3b.update-all"
 ```
 
+## Neovim Plugins
+
+[`nvim-pack-lock.json`](managed/dot_config/nvim/nvim-pack-lock.json) pins the revision of each
+Neovim plugin. When an apply changes the lockfile, `chezmoi apply` checks out the revisions it names
+and rebuilds the Tree-sitter parsers; run `update-nvim-plugins --sync` to do the same by hand.
+
+To update the plugins, run `update-nvim-plugins` from any directory. It moves each plugin to its
+newest commit that is at least three days old, rebuilds the parsers, and copies the lockfile into
+the chezmoi source directory for you to review and commit. `update-all` skips the Neovim plugins,
+because each update changes a tracked file.
+
 ## License
 
 This repository is available under the [MIT License](LICENSE).
