@@ -147,6 +147,11 @@ indent-style = "space"
 skip-magic-trailing-comma = false
 docstring-code-format = true
 
+[tool.ty.environment]
+# The modify-script helper library, which mypy and pytest find through their own settings above
+# and below.
+extra-paths = ["tools"]
+
 [tool.uv]
 exclude-newer = "3 days"
 package = false

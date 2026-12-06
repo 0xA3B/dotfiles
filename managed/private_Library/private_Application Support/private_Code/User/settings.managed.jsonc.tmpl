@@ -138,10 +138,11 @@
   "stylua.searchBinaryInPATH": false,
   "stylua.styluaPath": "{{ .chezmoi.homeDir }}/.local/share/mise/shims/stylua",
 
-  // python preferences
-  "python.analysis.autoFormatStrings": true,
-  "python.analysis.completeFunctionParens": true,
-  "python.analysis.importFormat": "relative",
+  // Python preferences. ty is the language server; its extension sets python.languageServer to
+  // "None" by default, so the Python extension starts no second server.
+  "ty.completions.completeFunctionParentheses": true,
+  // Let ty use uv to find a project's environment and to build one for each PEP 723 script.
+  "ty.experimental.useUv": "on",
   "debugpy.showPythonInlineValues": true,
 
   // Portable extension preferences

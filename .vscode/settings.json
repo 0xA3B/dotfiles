@@ -70,7 +70,6 @@
     "**/dot_zshrc": true
   },
   "shfmt.executablePath": "shfmt",
-  "python.analysis.extraPaths": ["./tools"],
   "python.testing.pytestEnabled": true,
   "python.testing.pytestArgs": ["tests"],
   "ruff.configurationPreference": "filesystemFirst",
