@@ -1,0 +1,27 @@
+#!/bin/sh
+# Check out the Neovim plugin revisions the lockfile names whenever it changes, so every machine
+# runs the pinned plugins. Neovim installs a missing plugin at its locked revision but leaves an
+# installed one where it is. Its name sorts it after the mise install, which provides the
+# tree-sitter CLI that builds the parsers.
+# nvim-pack-lock.json hash: {{ include "dot_config/nvim/nvim-pack-lock.json" | sha256sum }}
+set -eu
+
+if ! command -v nvim >/dev/null 2>&1; then
+  echo "nvim not found; skipping Neovim plugin sync" >&2
+  exit 0
+fi
+
+# Run the command from its target: on a new machine's first apply, ~/.local/bin is not on PATH yet.
+update="${HOME}/.local/bin/update-nvim-plugins"
+
+if [ ! -x "${update}" ]; then
+  echo "update-nvim-plugins not found; skipping Neovim plugin sync" >&2
+  exit 0
+fi
+
+# A network or build failure must not abort the apply; this script reruns only when the lockfile
+# changes.
+if ! "${update}" --sync; then
+  echo "Neovim plugins were not synced; see the errors above." >&2
+  echo "Sync them later with: update-nvim-plugins --sync" >&2
+fi

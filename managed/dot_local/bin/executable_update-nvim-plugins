@@ -1,0 +1,46 @@
+#!/bin/sh
+# Update the Neovim plugins and record the result in the dotfiles source, from any directory.
+# Each plugin moves to its newest commit that is at least three days old, the cooldown the other
+# update commands use. Review and commit the nvim-pack-lock.json change in the source repository.
+#
+# With --sync, select no new commits: check out the revisions the applied lockfile already names.
+# Run that after an apply brings in a lockfile another machine updated, or after restoring the
+# lockfile to undo an update.
+set -eu
+
+sync_only=
+case "${1:-}" in
+  "") ;;
+  --sync) sync_only=1 ;;
+  *)
+    echo "usage: update-nvim-plugins [--sync]" >&2
+    exit 2
+    ;;
+esac
+
+# Act on the managed configuration even when the caller uses another Neovim profile.
+export NVIM_APPNAME=nvim
+lockfile="${XDG_CONFIG_HOME:-${HOME}/.config}/nvim/nvim-pack-lock.json"
+
+# Run one of the config's Pack commands in a headless Neovim. Neovim exits 0 after a failed or
+# unknown command, so turn the failure into an exit status. Its messages have no trailing
+# newline; the echo ends the line.
+step() {
+  status=0
+  nvim --headless -c "lua local ok, err = pcall(vim.cmd, '$1') if not ok then io.stderr:write(tostring(err)) vim.cmd.cquit() end" -c 'qa' || status=$?
+  echo
+  return "${status}"
+}
+
+if [ -z "${sync_only}" ]; then
+  step PackPin
+fi
+step PackSync
+step PackCheck
+
+if [ -z "${sync_only}" ]; then
+  chezmoi re-add "${lockfile}"
+  # Assign first: a failure inside printf's arguments would not stop the script.
+  source=$(chezmoi source-path "${lockfile}")
+  printf 'Updated %s\n' "${source}"
+fi

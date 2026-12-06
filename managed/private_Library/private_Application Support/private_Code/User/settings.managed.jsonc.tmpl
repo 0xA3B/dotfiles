@@ -138,10 +138,11 @@
   "stylua.searchBinaryInPATH": false,
   "stylua.styluaPath": "{{ .chezmoi.homeDir }}/.local/share/mise/shims/stylua",
 
-  // python preferences
-  "python.analysis.autoFormatStrings": true,
-  "python.analysis.completeFunctionParens": true,
-  "python.analysis.importFormat": "relative",
+  // Python preferences. ty is the language server; its extension sets python.languageServer to
+  // "None" by default, so the Python extension starts no second server.
+  "ty.completions.completeFunctionParentheses": true,
+  // Let ty use uv to find a project's environment and to build one for each PEP 723 script.
+  "ty.experimental.useUv": "on",
   "debugpy.showPythonInlineValues": true,
 
   // Portable extension preferences
@@ -177,7 +178,6 @@
   "vim.cursorStylePerMode.insert": "line",
   "vim.cursorStylePerMode.normal": "block",
   "vim.cursorStylePerMode.replace": "underline",
-  "vim.easymotion": true,
   "vim.hlsearch": true,
   "vim.incsearch": true,
   "vim.leader": "\u003cspace\u003e",
@@ -199,6 +199,51 @@
       "commands": ["workbench.action.quickTextSearch"]
     },
     {
+      "before": ["<leader>", "s", "g"],
+      "commands": ["workbench.action.quickTextSearch"]
+    },
+    {
+      "before": ["<leader>", "s", "f"],
+      "commands": ["workbench.action.quickOpen"]
+    },
+    {
+      "before": ["<leader>", "<leader>"],
+      "commands": ["workbench.action.showAllEditors"]
+    },
+    {
+      "before": ["<leader>", "e"],
+      "commands": ["workbench.view.explorer"]
+    },
+    {
+      "before": ["<leader>", "f"],
+      "commands": ["editor.action.formatDocument"]
+    },
+    // Neovim's default language-server keys.
+    {
+      "before": ["g", "r", "n"],
+      "commands": ["editor.action.rename"]
+    },
+    {
+      "before": ["g", "r", "a"],
+      "commands": ["editor.action.quickFix"]
+    },
+    {
+      "before": ["g", "r", "r"],
+      "commands": ["editor.action.goToReferences"]
+    },
+    {
+      "before": ["g", "r", "i"],
+      "commands": ["editor.action.goToImplementation"]
+    },
+    {
+      "before": ["g", "r", "t"],
+      "commands": ["editor.action.goToTypeDefinition"]
+    },
+    {
+      "before": ["g", "O"],
+      "commands": ["workbench.action.gotoSymbol"]
+    },
+    {
       "before": ["d", "i"],
       "after": ["\"", "_", "d", "i"]
     },
@@ -215,6 +260,12 @@
       "after": ["O", "<Esc>", "j"]
     }
   ],
+  "vim.visualModeKeyBindingsNonRecursive": [
+    {
+      "before": ["<leader>", "f"],
+      "commands": ["editor.action.formatSelection"]
+    }
+  ],
   "vim.handleKeys": {
     "<C-a>": false,
     "<C-f>": false
@@ -222,8 +273,10 @@
 
   // OS specific settings
   {{- if eq .chezmoi.os "darwin" }}
+  // Neovim only runs Ex commands for the extension. Its config would load every plugin and adds
+  // nothing here, since the extension reads no Neovim keymaps.
   "vim.enableNeovim": true,
-  "vim.neovimUseConfigFile": true,
+  "vim.neovimUseConfigFile": false,
   "vim.neovimPath": "/opt/homebrew/bin/nvim"
   {{- end }}
 }

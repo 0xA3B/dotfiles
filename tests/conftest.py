@@ -33,3 +33,26 @@ def require_chezmoi() -> None:
     """Skip a test that drives a real chezmoi when none is on PATH, except in CI."""
     if shutil.which("chezmoi") is None:
         skip_unless_ci("chezmoi is not on PATH")
+
+
+@pytest.fixture
+def require_nvim() -> None:
+    """Skip a test that drives a real Neovim when none with vim.pack is on PATH, except in CI."""
+    nvim = shutil.which("nvim")
+    if nvim is None:
+        skip_unless_ci("nvim is not on PATH")
+    has_pack = subprocess.run(  # noqa: S603
+        [
+            nvim,
+            "--clean",
+            "--headless",
+            "-c",
+            "lua if not vim.pack then vim.cmd.cquit() end",
+            "-c",
+            "qa",
+        ],
+        check=False,
+        capture_output=True,
+    )
+    if has_pack.returncode != 0:
+        skip_unless_ci("nvim is older than 0.12, which added vim.pack")
