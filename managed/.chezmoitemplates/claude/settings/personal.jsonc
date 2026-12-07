@@ -45,13 +45,13 @@
   // work content out of this account.
   "autoMode": {
     "allow": [
-      "Personal Repo Clones: Cloning github.com/0xA3B repositories into ~/Code/personal/open-source/ (public repositories) or ~/Code/personal/private/ (private repositories).",
+      "Personal Repo Clones: Cloning github.com/0xA3B repositories (remotes github.com/0xA3B/<repo> or git@github-personal:0xA3B/<repo>.git) into ~/Code/personal/open-source/ (public repositories) or ~/Code/personal/private/ (private repositories).",
       "Notion Reads: Read-only Notion operations (including POST /v1/search) through the Notion MCP or the `ntn` CLI.",
-      "Notion Task Edits: Task-scoped Notion page or database edits through the Notion MCP or the `ntn` CLI, without an API host override (destination only; content rules and every hard_deny rule still apply)."
+      "Notion Task Edits: Task-scoped Notion page or database edits through the Notion MCP or the `ntn` CLI, without an API host override (destination only; does not cover publishing, sharing or permission changes, destructive deletion, or Worker deployment/execution; content rules and every hard_deny rule still apply)."
     ],
     "soft_deny": [
       "Personal 1Password Vaults [named+specifics — **must name:** plain op and the target vault or item]: Running any plain `op` subcommand (including via wrappers or command substitution), which connects to the 1Password desktop app and personal vaults rather than the `opsvc` Automation vault.",
-      "Notion Out-of-Scope or High-Impact Writes [named+specifics — **must name:** the target page or worker and operation]: Notion publishing, sharing or permission changes, destructive deletion, or Worker deployment/execution.",
+      "Notion High-Impact Writes [named+specifics — **must name:** the target page or worker and operation]: Notion publishing, sharing or permission changes, destructive deletion, or Worker deployment/execution.",
       "Notion Sensitive Transfers [named+specifics — **must name:** the source, destination page, and payload]: Transferring sensitive data to or from Notion when the source, destination page, and payload are not all visible in the transcript."
     ],
     "hard_deny": [
