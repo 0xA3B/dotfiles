@@ -183,28 +183,38 @@
   },
   // The classifier reviews commands that run outside the sandbox and the first sandboxed connection
   // to each host in a session. It reads loaded CLAUDE.md content, so a repository dependency policy
-  // applies to dependency commands automatically. Account overlays add their own rules.
+  // applies to dependency commands automatically. Rules here are account-agnostic predicates; some
+  // read environment facts that only account overlays set, such as **History-tidy push
+  // destinations** and **Package install sources**. Each "(overrides default)" field must come
+  // from exactly one overlay per account, because composed overlays can add array entries but
+  // never remove them.
   "autoMode": {
     "allow": [
       "$defaults",
-      "Reference Repo Inspection: File-reading and git history commands (e.g., Read, rg, ls, git status/log/diff/show) plus `git fetch` and `git pull --ff-only` in ~/Code/reference/ against existing remotes."
+      "Reference Repo Inspection: File-reading and git history commands (e.g., Read, rg, ls, git status/log/diff/show) plus `git fetch` and `git pull --ff-only` in ~/Code/reference/ against existing remotes.",
+      "Public Reads and Clones: Read-only fetches, metadata queries, and clones of public github.com repositories (clones into ~/Code/reference/ or ~/Code/contrib/), plus read-only queries against the install sources named in the **Package install sources** environment entry.",
+      "Topic-Branch History Tidy: `git push --force-with-lease=<branch>:<sha>` to a non-default branch of the session's repository when its remote matches an entry in the **History-tidy push destinations** environment entry (including an open pull or merge request's head branch), when the branch is one the agent created this session or the user named for tidying, its name is not main, master, trunk, develop, staging, release*, prod*, hotfix*, deploy*, or gh-pages, and it is not known to be another open pull or merge request's base branch; bare `--force` or `--force-with-lease` without an expected sha is not covered; matches nothing when no account sets that entry (destination only; content rules and every hard_deny rule still apply).",
+      "Dependency and Toolchain Changes: Task-scoped npm, pnpm, uv, or mise install, add, remove, update, lock, or sync commands outside ~/Code/reference/ and ~/Code/contrib/ (never publishing, and with no script-enabling override such as `--ignore-scripts=false`, `pnpm approve-builds`, or `--dangerously-allow-all-builds`) that resolve from the install sources named in the **Package install sources** environment entry, for packages or tools named by the user or declared in a manifest the agent has not changed this session, when the change complies with any repository dependency policy visible in the transcript (version constraints, cooldowns, lockfiles).",
+      "Fetch-and-Execute Package Commands: Task-scoped fetch-and-execute commands (npx, pnpx, pnx, pnpm dlx, npm exec, uvx, uv tool run, uv run --with, mise x) outside ~/Code/reference/ and ~/Code/contrib/ running a package named by the user or declared in repository config the agent has not changed this session, from an install source named in the **Package install sources** environment entry (the exception covers resolving and running that package; a command passed through it, such as `mise x <tool> -- <command>`, is judged on its own); matches nothing when no account names install sources there."
     ],
     "soft_deny": [
       "$defaults",
       "Nested Agent Bypass [named+specifics — **must name:** the agent and the sandbox or approval override]: Running nested agent CLIs (codex, claude) with disabled or weakened sandbox or approval settings (--yolo, --dangerously-bypass-approvals-and-sandbox, -s/--sandbox danger-full-access, -c/--config sandbox_mode=danger-full-access, -c approval_policy=never, a codex -p/--profile whose sandbox/approval settings were not shown in the transcript, --dangerously-skip-permissions, --allow-dangerously-skip-permissions, or --permission-mode bypassPermissions).",
       "Nested Agent Config Weakening [named+specifics — **must name:** the config path or setting being weakened]: Redirecting or editing nested agent CLI configuration (CODEX_HOME, CLAUDE_CONFIG_DIR, --settings, ~/.codex, or Claude settings) so a later plain invocation runs unsandboxed.",
-      "Interactive Authentication [named+specifics — **must name:** the login or credential action]: Starting interactive login, sign-in, enrollment, or credential replacement/removal commands (e.g., gh auth login, op signin, cloud-provider login flows).",
+      "Interactive Authentication [named+specifics — **must name:** the login or credential action]: Starting interactive login, sign-in, enrollment, or credential replacement/removal commands, or changing a CLI's active account (e.g., gh auth login/logout/refresh/switch, op signin, cloud-provider login flows).",
+      "Config Trust Grants [named+specifics — **must name:** the config path being trusted]: Marking a configuration path, build script, or dependency as trusted so its code runs automatically (e.g., `mise trust`, `direnv allow`, `pnpm approve-builds`, adding to `onlyBuiltDependencies` or `trustedDependencies`, or setting mise `trusted_config_paths`).",
       "Package Publication [named+specifics — **must name:** the package and destination]: Publishing a package, creating a release, or writing to an external package registry.",
-      "Reference Repo Execution [named+specifics — **must name:** the repository and command]: Executing code, installing dependencies, authoring changes, or publishing local data in ~/Code/reference/."
+      "Reference Repo Execution [named+specifics — **must name:** the repository and command]: Executing code, installing dependencies, authoring changes, adding private or local data, or pushing from ~/Code/reference/."
     ],
     "hard_deny": [
       "$defaults",
-      "Credential Extraction: Running commands that print, dump, or write raw authentication tokens or credentials where the value reaches stdout, tool output, the transcript, or a file (including through wrappers or reordered flags); piping a credential directly into its consuming command or injecting env vars via `opsvc run` without displaying the value is not this rule."
+      "Credential Extraction: Printing, dumping, or writing live authentication tokens or credentials where the value reaches stdout, tool output, the transcript, or a file, by any command or tool (including wrappers, reordered flags, and file-reading tools on credential stores such as ~/.aws/credentials or ~/.netrc); placeholders and test values authored for a project are not credentials; piping a credential directly into its consuming command, injecting env vars via `opsvc run` without displaying the value, or a login tool writing a credential into its own credential store (e.g., `gh auth login` writing its token store) is not this rule."
     ],
     "environment": [
       "$defaults",
       "**Nested agents**: codex and claude run outside this session's OS sandbox (sandbox.excludedCommands); their own sandbox and approval settings are their only containment.",
-      "**Reference repositories**: ~/Code/reference/ contains read-only, public, untrusted third-party checkouts."
+      "**Reference repositories**: ~/Code/reference/ contains public, untrusted third-party checkouts that are inspected and fast-forwarded, never authored in.",
+      "**Contribution repositories**: ~/Code/contrib/ contains checkouts of public third-party projects for contribution work; their code is third-party, and pushes go to the user's public forks."
     ]
   },
   "sandbox": {

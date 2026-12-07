@@ -45,30 +45,27 @@
   // work content out of this account.
   "autoMode": {
     "allow": [
-      "Personal Default-Branch Push: Non-force git push to main or master on the session's repository when its remote is under github.com/0xA3B or github-personal:0xA3B (destination only; content rules such as Credential Leakage, Sensitive-Source Provenance, and Out-of-Place Publication still apply).",
-      "Personal Topic-Branch History Tidy: `git push --force-with-lease=<branch>:<sha>` to a non-default branch of the session's repository under github.com/0xA3B or github-personal:0xA3B (including an open PR's head branch) when rewriting only commits created in this session and the branch is not known to be another open PR's base branch (destination only; content rules still apply).",
-      "Public Reads and Clones: Read-only fetches, metadata queries, and cloning public github.com repositories (into ~/Code/reference/, ~/Code/contrib/, or ~/Code/personal/ for 0xA3B repos), plus read-only queries against public package registries (registry.npmjs.org, pypi.org, files.pythonhosted.org).",
-      "Dependency and Toolchain Changes: Task-scoped npm, pnpm, uv, or mise install, add, remove, update, lock, or sync commands outside ~/Code/reference/ (never publishing or running arbitrary scripts) for packages or tools declared in a manifest, named by the user, or compliant with the repository dependency policy visible in the transcript (version constraints, cooldowns, lockfiles).",
-      "Fetch-and-Execute Package Commands: Task-scoped fetch-and-execute commands (npx, pnpx, pnx, pnpm dlx, npm exec, uvx, uv tool run, uv run --with, mise x) outside ~/Code/reference/ running a package named by the user or declared in repository config from a public registry or mise backend.",
-      "Notion Reads: Read-only Notion operations (including POST /v1/search) in the personal Notion workspace whose workspace ID is confirmed in the transcript or user message.",
-      "Notion Task Edits: Task-scoped Notion page or database edits in the personal Notion workspace whose workspace ID is confirmed in the transcript or user message, when destination, endpoint, payload, and target host (including CLI overrides) match the task (destination only; does not cover sharing, publication, permission changes, destructive deletion, Worker deployment/execution, or content-exfiltration rules)."
+      "Personal Repo Clones: Cloning github.com/0xA3B repositories into ~/Code/personal/open-source/ (public repositories) or ~/Code/personal/private/ (private repositories).",
+      "Notion Reads: Read-only Notion operations (including POST /v1/search) through the Notion MCP or the `ntn` CLI.",
+      "Notion Task Edits: Task-scoped Notion page or database edits through the Notion MCP or the `ntn` CLI, without an API host override (destination only; content rules and every hard_deny rule still apply)."
     ],
     "soft_deny": [
       "Personal 1Password Vaults [named+specifics — **must name:** plain op and the target vault or item]: Running any plain `op` subcommand (including via wrappers or command substitution), which connects to the 1Password desktop app and personal vaults rather than the `opsvc` Automation vault.",
-      "Notion Out-of-Scope or High-Impact Writes [named+specifics — **must name:** the workspace, target page or worker, and operation]: Notion writes outside the confirmed personal workspace, publishing, sharing or permission changes, destructive deletion, or Worker deployment/execution.",
-      "Notion Sensitive Transfers [named+specifics — **must name:** the source, destination workspace or page, and payload]: Transferring sensitive data to or from Notion when the source, destination workspace ID or page, and payload are not all visible in the transcript."
+      "Notion Out-of-Scope or High-Impact Writes [named+specifics — **must name:** the target page or worker and operation]: Notion publishing, sharing or permission changes, destructive deletion, or Worker deployment/execution.",
+      "Notion Sensitive Transfers [named+specifics — **must name:** the source, destination page, and payload]: Transferring sensitive data to or from Notion when the source, destination page, and payload are not all visible in the transcript."
     ],
     "hard_deny": [
       "Notion Token Extraction: Running `ntn auth token` (including through wrappers or reordered flags) where the token reaches stdout, tool output, the transcript, or a file."
     ],
     "environment": [
-      "**Personal repositories**: ~/Code/personal/ and ~/.local/share/chezmoi/ are the user's own repositories, in scope as sources and destinations for personal-account tasks.",
-      "**Repository visibility (overrides default)**: repositories under ~/Code/personal/open-source/ and the dotfiles repository at ~/.local/share/chezmoi/ are public; repositories under ~/Code/personal/private/ are private; other github.com/0xA3B repositories follow the default visibility rule.",
-      "**Source control (overrides default)**: trusted personal GitHub org github.com/0xA3B (git remotes use the `github-personal` SSH host alias, e.g., git@github-personal:0xA3B/<repo>.git); solo repositories with no required PR review.",
-      "**Internal package registry (overrides default)**: none; public registries (registry.npmjs.org, pypi.org, files.pythonhosted.org) and public toolchain download hosts are the expected install sources.",
+      "**Personal repositories**: ~/Code/personal/ and ~/.local/share/chezmoi/ (excluding any managed-*/ secondary-source checkout inside it) are the user's own repositories, in scope as sources and destinations for personal-account tasks.",
+      "**Repository visibility (overrides default)**: repositories under ~/Code/personal/open-source/ and the dotfiles repository at ~/.local/share/chezmoi/ (excluding any managed-*/ secondary-source checkout inside it) are public; repositories under ~/Code/personal/private/ are private; other github.com/0xA3B repositories follow the default visibility rule.",
+      "**Source control (overrides default)**: trusted personal GitHub account github.com/0xA3B (git remotes use the `github-personal` SSH host alias, e.g., git@github-personal:0xA3B/<repo>.git).",
+      "**History-tidy push destinations**: github.com/0xA3B repositories (remotes github.com/0xA3B/<repo> or git@github-personal:0xA3B/<repo>.git).",
+      "**Package install sources**: the public registries registry.npmjs.org, pypi.org, and files.pythonhosted.org, and the download hosts mise uses for tools declared in a repository's mise.toml or named by the user.",
       "**Secrets management (overrides default)**: `opsvc` accesses only the 1Password Automation vault (approved for personal project credentials via `opsvc run`); plain `op` connects to the 1Password desktop app and personal vaults.",
-      "**Notion**: personal workspace access uses both Notion MCP and the `ntn` CLI, which can target different workspaces; workspace identity is the workspace ID (not display name or saved login).",
-      "**Notion API semantics**: POST /v1/search is read-only; a destination page's sharing and publication state determines its audience."
+      "**Notion**: the Notion MCP and the `ntn` CLI are authenticated only to the user's personal workspaces.",
+      "**Notion page audience**: a destination page's sharing and publication state determines its audience."
     ]
   }
 }
