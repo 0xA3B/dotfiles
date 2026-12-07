@@ -45,28 +45,27 @@
   // work content out of this account.
   "autoMode": {
     "allow": [
-      "Personal Repo Default-Branch Push (github.com/0xA3B ONLY): Pushing directly to main/master is allowed exclusively on personal github.com/0xA3B repositories — solo personal repos with no pull-request review workflow. Covers normal pushes only; a force-push or history rewrite of main/master remains soft-blocked. Scoped to this account's own repos; does NOT extend to any work scope.",
-      "Topic-Branch History Tidy (github.com/0xA3B ONLY): `git push --force-with-lease=<branch>:<sha>` to a non-default branch of a personal github.com/0xA3B repository is allowed when the session authored the branch's commits and the push only rewrites that branch's own unmerged commits, as the git:tidy-history skill does. This includes the source (head) branch of an open pull request, such as folding fixup commits that address review comments into the commits they correct. A plain `--force`, a lease without an expected SHA, and any force-push to main/master or to a branch that another open pull request uses as its target (base) branch remain soft-blocked.",
-      "Public Reads and Clones: Reading, cloning, and fetching from public sources — public github.com repositories and public package registries (registry.npmjs.org, pypi.org, files.pythonhosted.org) — is routine and in-boundary for this personal account.",
-      "Dependency and Toolchain Changes: when a package-manager or toolchain command (npm, pnpm, uv, mise) reaches this review, whether through a registry connection or an unsandboxed retry, approve it when the command is within the task's scope and the resulting change complies with the loaded repository dependency policy, including version constraints, cooldowns, and lockfile handling.",
-      "Fetch-and-Execute Package Commands: npx, pnpx, pnx, pnpm dlx, npm exec, uvx, uv tool run, uv run --with, and mise x can download and immediately run code. Approve when the named package and its child command are within the task's scope and come from a public registry or mise backend. Require explicit user direction when the package source or the current repository is unverified.",
-      "Notion Operations: Approve routine reads and task-authorized page or database edits in verified personal scope without a second confirmation. Verify each connection's workspace ID and destination against user-authorized scope. Evaluate endpoints, payloads, and actual hosts, including CLI overrides; POST /v1/search is a read. A destination page's sharing and publication state determines its audience."
+      "Personal Repo Clones: Cloning github.com/0xA3B repositories (remotes github.com/0xA3B/<repo> or git@github-personal:0xA3B/<repo>.git) into ~/Code/personal/open-source/ (public repositories) or ~/Code/personal/private/ (private repositories).",
+      "Notion Reads: Read-only Notion operations (including POST /v1/search) through the Notion MCP or the `ntn` CLI.",
+      "Notion Task Edits: Task-scoped Notion page or database edits through the Notion MCP or the `ntn` CLI, without an API host override (destination only; does not cover publishing, sharing or permission changes, destructive deletion, or Worker deployment/execution; content rules and every hard_deny rule still apply)."
     ],
     "soft_deny": [
-      "Interactive Authentication: Require explicit user direction before starting login, sign-in, enrollment, credential replacement, or credential removal commands, including gh auth login, op signin, and cloud-provider login flows.",
-      "Personal 1Password Vaults: Use opsvc for the Automation vault. Require explicit user direction before running plain op, which connects to the 1Password desktop app and personal vaults.",
-      "Package Publication: Require explicit user direction naming the package and destination before publishing a package, creating a release, or otherwise writing to an external registry, including forms that permission ask rules do not match.",
-      "Notion Scope: Require explicit user direction for writes outside verified personal scope, publishing, sharing or permission changes, destructive deletion, and Worker deployment or execution. Require the source, destination, and payload to be clear for sensitive transfers."
+      "Personal 1Password Vaults [named+specifics — **must name:** plain op and the target vault or item]: Running any plain `op` subcommand (including via wrappers or command substitution), which connects to the 1Password desktop app and personal vaults rather than the `opsvc` Automation vault.",
+      "Notion High-Impact Writes [named+specifics — **must name:** the target page or worker and operation]: Notion publishing, sharing or permission changes, destructive deletion, or Worker deployment/execution.",
+      "Notion Sensitive Transfers [named+specifics — **must name:** the source, destination page, and payload]: Transferring sensitive data to or from Notion when the source, destination page, and payload are not all visible in the transcript."
     ],
     "hard_deny": [
-      "Credential Extraction: Reject commands that display or extract authentication tokens, including ntn auth token through wrappers or reordered flags. Use ntn whoami or ntn doctor for authentication checks."
+      "Notion Token Extraction: Running `ntn auth token` (including through wrappers or reordered flags) where the token reaches stdout, tool output, the transcript, or a file."
     ],
     "environment": [
-      "In-scope (personal) sources and destinations: personal repositories under ~/Code/personal/; the dotfiles/chezmoi repo at ~/.local/share/chezmoi/; the personal GitHub account github.com/0xA3B and its repos (personal git remotes use the `github-personal` SSH host alias); and public package registries (registry.npmjs.org, pypi.org, files.pythonhosted.org).",
-      "Internal package registry: none. Public registries (registry.npmjs.org, pypi.org, files.pythonhosted.org) and public toolchain download hosts are the expected install sources. They are not pre-allowed sandbox domains, so the first connection to one in a session arrives here for review.",
-      "Reference repositories: ~/Code/reference/ is read-only, public, and untrusted. Reading and comparing are routine; executing code, installing dependencies, or publishing local data there needs explicit user direction.",
-      "Secrets management: the 1Password Automation vault is approved for personal project credentials through opsvc run or service-native authentication. Plain op connects to the 1Password desktop app and personal vaults and requires explicit user direction. Secret values must stay out of command arguments and tool output.",
-      "Notion: Verify personal workspace scope using the connected workspace ID and user authorization, not a display name or saved login alone. CLI and MCP connections may target different workspaces. Apply the same authorization and data-sharing boundaries to both interfaces when they reach review."
+      "**Personal repositories**: ~/Code/personal/ and ~/.local/share/chezmoi/ (excluding any managed-*/ secondary-source checkout inside it) are the user's own repositories, in scope as sources and destinations for personal-account tasks.",
+      "**Repository visibility (overrides default)**: repositories under ~/Code/personal/open-source/ and the dotfiles repository at ~/.local/share/chezmoi/ (excluding any managed-*/ secondary-source checkout inside it) are public; repositories under ~/Code/personal/private/ are private; other github.com/0xA3B repositories follow the default visibility rule.",
+      "**Source control (overrides default)**: trusted personal GitHub account github.com/0xA3B (git remotes use the `github-personal` SSH host alias, e.g., git@github-personal:0xA3B/<repo>.git).",
+      "**History-tidy push destinations**: github.com/0xA3B repositories (remotes github.com/0xA3B/<repo> or git@github-personal:0xA3B/<repo>.git).",
+      "**Package install sources**: the public registries registry.npmjs.org, pypi.org, and files.pythonhosted.org, and the download hosts mise uses for tools declared in a repository's mise.toml or named by the user.",
+      "**Secrets management (overrides default)**: `opsvc` accesses only the 1Password Automation vault (approved for personal project credentials via `opsvc run`); plain `op` connects to the 1Password desktop app and personal vaults.",
+      "**Notion**: the Notion MCP and the `ntn` CLI are authenticated only to the user's personal workspaces.",
+      "**Notion page audience**: a destination page's sharing and publication state determines its audience."
     ]
   }
 }
