@@ -43,7 +43,12 @@ chezmoi. Preserve these outcomes:
 
 ## Project conventions
 
-- Use Conventional Commits.
+- Squash-merge pull requests with Conventional Commit titles; use Conventional Commits as the
+  default for topic-branch commits and direct commits to `main`.
+- Default to a topic branch and pull request. On `main`, you may commit and push small,
+  self-contained declarative changes directly (such as a Brewfile entry, Neovim lockfile update,
+  single setting or **Managed overlay** key, or doc fix) when they touch no executable logic,
+  branching templates, repository tooling, or the public/private boundary.
 - Use mise for runtime management and project tasks.
 - When a command relies on a runtime tool managed by mise, run it with `mise exec --` in
   non-interactive shells.
