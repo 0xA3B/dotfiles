@@ -175,12 +175,14 @@ run = [
     "uv run pre-commit install",
 ]
 
+# Bare `pre-commit uninstall` removes only default_install_hook_types, leaving removed stages behind.
 [tasks."setup:clean"]
-description = "Reinstall dependencies from scratch using lockfiles"
+description = "Reinstall dependencies and git hooks from scratch using lockfiles"
 run = [
     "pnpm ci",
     "uv venv --clear",
     "uv sync --frozen",
+    "uv run pre-commit uninstall -t commit-msg -t post-checkout -t post-commit -t post-merge -t post-rewrite -t pre-commit -t pre-merge-commit -t pre-push -t pre-rebase -t prepare-commit-msg",
     "uv run pre-commit install",
 ]
 
