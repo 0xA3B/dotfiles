@@ -139,10 +139,10 @@ A secondary source uses this repository's tooling, so it has no CI or lint confi
 A secondary source must not ship a chezmoi config template (`.chezmoi.<format>.tmpl`), which would
 replace the shared config; `dotfiles` refuses to run against a source that has one.
 
-From inside `managed-<name>/`, install the commit hooks once:
+From inside `managed-<name>/`, install the `pre-commit` hook once:
 
 ```sh
-uv run pre-commit install -c ../.pre-commit-config.yaml -t pre-commit -t commit-msg
+uv run pre-commit install -c ../.pre-commit-config.yaml -t pre-commit
 ```
 
 Before you push, run the format and lint checks. Run from inside `managed-<name>/`, these tasks

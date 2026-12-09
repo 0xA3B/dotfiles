@@ -132,9 +132,9 @@ run = "tombi format --check ."
 depends = ["lint:python", "lint:shell", "lint:yaml"]
 description = "Run all linters"
 
-# Pass a range explicitly, e.g. `mise run lint:commits -- --from origin/main --to HEAD`.
-[tasks."lint:commits"]
-description = "Lint commit messages with commitlint"
+# Reads the pull request title from stdin, e.g. `printf '%s\n' "$PR_TITLE" | mise run lint:pr-title`.
+[tasks."lint:pr-title"]
+description = "Lint a pull request title from stdin with commitlint"
 run = "pnpm exec commitlint --verbose"
 
 [tasks."lint:python"]

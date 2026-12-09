@@ -7,6 +7,7 @@
     "oxfmt": "<1"
   },
   "commitlint": {
+    "defaultIgnores": false,
     "extends": [
       "@commitlint/config-conventional"
     ],
@@ -27,7 +28,7 @@
       "header-max-length": [
         2,
         "always",
-        88
+        100
       ],
       "subject-case": [
         0

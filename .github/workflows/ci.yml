@@ -12,37 +12,6 @@ permissions:
   contents: read
 
 jobs:
-  commits:
-    name: Commit messages
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha }}
-
-      - name: Set up tools
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        with:
-          # Without a version, the action installs the newest mise release with no three-day
-          # cooldown; Renovate updates this input.
-          version: 2026.12.0
-
-      - name: Install Node dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Validate commit messages
-        env:
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-          mise run lint:commits -- --from "origin/$BASE_REF" --to "$HEAD_SHA"
-
   checks:
     name: Checks
     runs-on: ubuntu-latest

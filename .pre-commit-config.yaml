@@ -1,5 +1,5 @@
 ---
-default_install_hook_types: [commit-msg, pre-commit, pre-push]
+default_install_hook_types: [pre-commit, pre-push]
 
 repos:
   # Freeze revs to commits, so a moved tag cannot change the hook code. Renovate cannot convert a
@@ -34,13 +34,6 @@ repos:
 
   - repo: local
     hooks:
-      - id: lint-commit-msg
-        name: lint-commit-msg
-        entry: pnpm exec commitlint --edit
-        language: system
-        stages: [commit-msg]
-        always_run: true
-
       - id: format-oxfmt
         name: format-oxfmt
         entry: mise run format:oxfmt
@@ -151,9 +144,9 @@ repos:
         require_serial: true
         stages: [pre-commit]
 
-      - id: test
-        name: test
-        entry: mise run test
+      - id: check
+        name: check
+        entry: mise run check
         language: system
         pass_filenames: false
         always_run: true
