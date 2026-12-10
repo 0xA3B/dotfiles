@@ -559,3 +559,42 @@ def test_toml_overlay_merges_nested_dotted_keys() -> None:
     result = merge_toml_overlay("", "tool.a.x = 1\ntool.b = 2\ntool.a.y = 3\n")
 
     assert tomllib.loads(result.text) == {"tool": {"a": {"x": 1, "y": 3}, "b": 2}}
+
+
+# tomlkit parses this valid TOML but raises KeyAlreadyPresent when it reads the server array.
+ARRAY_ENTRY_EXTENDED_LATER = (
+    '[[tool.server]]\nid = "a"\n\n[other]\ny = 1\n\n[tool.server.options]\nkeep = true\n'
+)
+
+
+def test_toml_overlay_rejects_reaching_a_live_layout_that_tomlkit_cannot_read() -> None:
+    with pytest.raises(ChezmoiModifyError, match=r"^live TOML could not be merged: .*server"):
+        merge_toml_overlay(ARRAY_ENTRY_EXTENDED_LATER, "[tool]\nx = 1\n")
+
+
+def test_toml_overlay_keeps_a_live_layout_that_tomlkit_cannot_read_when_not_reached() -> None:
+    result = merge_toml_overlay(ARRAY_ENTRY_EXTENDED_LATER, "[other]\ny = 2\n")
+
+    assert result.text == ARRAY_ENTRY_EXTENDED_LATER.replace("y = 1", "y = 2")
+
+
+def test_toml_overlay_rejects_a_managed_layout_that_tomlkit_cannot_read() -> None:
+    with pytest.raises(ChezmoiModifyError, match=r"^managed TOML could not be read: .*server"):
+        merge_toml_overlay("", ARRAY_ENTRY_EXTENDED_LATER)
+
+
+def test_composed_overlays_reject_an_overlay_layout_that_tomlkit_cannot_read() -> None:
+    with pytest.raises(ChezmoiModifyError, match=r"^work TOML could not be read: .*server"):
+        compose_toml_overlays([("core", "x = 1\n"), ("work", ARRAY_ENTRY_EXTENDED_LATER)])
+
+
+DUPLICATE_INLINE_KEY = "x = {a = 1, a = 2}\n"
+
+
+def test_toml_overlay_rejects_a_duplicate_key_that_tomlkit_raises_while_parsing() -> None:
+    with pytest.raises(ChezmoiModifyError, match=r"^live TOML could not be parsed: "):
+        merge_toml_overlay(DUPLICATE_INLINE_KEY, "y = 1\n")
+    with pytest.raises(ChezmoiModifyError, match=r"^managed TOML could not be parsed: "):
+        merge_toml_overlay("", DUPLICATE_INLINE_KEY)
+    with pytest.raises(ChezmoiModifyError, match=r"^work TOML could not be parsed: "):
+        compose_toml_overlays([("core", "y = 1\n"), ("work", DUPLICATE_INLINE_KEY)])
