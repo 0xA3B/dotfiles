@@ -191,5 +191,5 @@ description = "Run the Python test suite with pytest"
 run = "uv run pytest"
 
 [tasks.typecheck]
-description = "Type-check the Python helper library with mypy"
-run = "uv run mypy"
+description = "Type-check Python files with ty"
+run = "uv run ty check"

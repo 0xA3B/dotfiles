@@ -66,7 +66,7 @@ class _FakeMarketplace:
     def __call__(self, request, **_kwargs):
         query = json.loads(request.data)
         ext_id = query["filters"][0]["criteria"][0]["value"]
-        pending = self.failures.get(ext_id)
+        pending = self.failures.get(ext_id, [])
         if pending:
             failure = pending.pop(0)
             if isinstance(failure, bytes):

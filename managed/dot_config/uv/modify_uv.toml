@@ -36,7 +36,7 @@ def main() -> None:
 
     Design: docs/adr/0002-primary-source-composes-overlay-directories.md.
     """
-    modify_script = os.environ.get("CHEZMOI_SOURCE_FILE")
+    modify_script = os.environ.get("CHEZMOI_SOURCE_FILE", "")
     if not modify_script:
         sys.exit("modify_uv.toml: CHEZMOI_SOURCE_FILE is not set")
     managed = compose_toml_overlays(

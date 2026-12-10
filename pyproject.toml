@@ -12,44 +12,12 @@ Repository = "https://github.com/0xA3B/dotfiles"
 
 [dependency-groups]
 dev = [
-    "mypy<3",
     "pre-commit<5",
     "pytest<10",
     "pytest-mock<4",
     "ruff<1",
+    "ty<2",
 ]
-
-[tool.mypy]
-scripts_are_modules = true
-cache_dir = ".cache/mypy"
-python_version = "3.14"
-mypy_path = "tools"
-files = [
-    "tools",
-    "managed/.chezmoitemplates/modify_jsonc_overlay_directory.py",
-    "managed/dot_local/bin/executable_dotfiles",
-    "managed/dot_local/bin/executable_generate-completions",
-    "managed/dot_local/bin/executable_tmx",
-    "managed/dot_local/bin/executable_update-vscode-extensions"
-]
-strict = false
-
-# Gradual typing - stricter baseline for new code
-disallow_untyped_defs = true
-disallow_incomplete_defs = true
-check_untyped_defs = true
-disallow_any_generics = true
-no_implicit_reexport = true
-strict_equality = true
-extra_checks = true
-
-# Useful warnings that help prevent drift
-warn_return_any = true
-warn_unused_ignores = true
-warn_redundant_casts = true
-warn_unused_configs = true
-no_implicit_optional = true
-strict_optional = true
 
 [tool.pytest.ini_options]
 cache_dir = ".cache/pytest"
@@ -62,12 +30,16 @@ cache-dir = ".cache/ruff"
 target-version = "py314"
 unsafe-fixes = false
 extend-exclude = [".venv/", ".cache/", ".local/", "node_modules/"]
-# Extensionless Python shims are not matched by the default *.py include
+# Python executables and modify scripts are not matched by the default *.py include. Ruff's file
+# discovery reads *.toml files as TOML, so it skips managed/dot_config/uv/modify_uv.toml, which ty
+# checks.
 extend-include = [
     "managed/dot_local/bin/executable_dotfiles",
     "managed/dot_local/bin/executable_generate-completions",
     "managed/dot_local/bin/executable_tmx",
-    "managed/dot_local/bin/executable_update-vscode-extensions"
+    "managed/dot_local/bin/executable_update-vscode-extensions",
+    "managed/modify_private_dot_npmrc",
+    "managed/private_Library/private_Application Support/private_Code/User/modify_private_settings.json",
 ]
 
 [tool.ruff.lint]
@@ -75,6 +47,7 @@ extend-include = [
 # See: https://docs.astral.sh/ruff/rules/
 select = [
     "A",      # flake8-builtins - prevent shadowing Python builtins
+    "ANN",    # flake8-annotations - require type annotations, which ty does not enforce
     "ARG",    # flake8-unused-arguments - detect unused function arguments
     "ASYNC",  # flake8-async - detect blocking calls in async functions
     "B",      # flake8-bugbear - detect likely bugs and design problems
@@ -90,6 +63,7 @@ select = [
     "PERF",   # Perflint - performance anti-patterns
     "PT",     # flake8-pytest-style - pytest best practices
     "PTH",    # flake8-use-pathlib - prefer pathlib over os.path
+    "PYI",    # flake8-pyi - type annotation best practices
     "Q",      # flake8-quotes - enforce quote consistency
     "RET",    # flake8-return - simplify return statements
     "RUF",    # Ruff-specific rules - additional checks and performance
@@ -122,6 +96,7 @@ ignore = [
     "E402",                # Allow CHEZMOI_SOURCE_DIR-based helper bootstrap before helper imports
 ]
 "tests/**/*" = [
+    "ANN",                 # Allow unannotated tests and fixtures; ty still checks the test suite
     "D100",                # Allow behavior-focused test modules without docstrings
     "D103",                # Allow descriptive test names instead of function docstrings
     "S101",                # Allow asserts in test suite while enforcing elsewhere
@@ -147,10 +122,39 @@ indent-style = "space"
 skip-magic-trailing-comma = false
 docstring-code-format = true
 
+[tool.ty.analysis]
+# ty is the only type checker, so suppressions use `# ty: ignore[<rule>]`, which the
+# blanket-ignore-comment rule requires to name a rule.
+respect-type-ignore-comments = false
+strict-equality-semantics = true
+strict-generic-narrowing = true
+
 [tool.ty.environment]
-# The modify-script helper library, which mypy and pytest find through their own settings above
-# and below.
+# The modify-script helper library, which pytest finds through its own setting above.
 extra-paths = ["tools"]
+
+# ty has no strict flag. Every rule at error level, the analysis options above, and Ruff's ANN
+# and PYI rules stand in for one. Opt out of a rule here, or suppress a false positive with
+# `# ty: ignore[<rule>]`, with a comment that gives the reason.
+[tool.ty.rules]
+all = "error"
+
+# List the Python files under managed/ by path, so ty checks the scripts whose names lack a Python
+# suffix. Modify templates that only include modify_jsonc_overlay_directory.py are not Python until
+# chezmoi renders them.
+[tool.ty.src]
+include = [
+    "tools",
+    "tests",
+    "managed/.chezmoitemplates/modify_jsonc_overlay_directory.py",
+    "managed/dot_config/uv/modify_uv.toml",
+    "managed/dot_local/bin/executable_dotfiles",
+    "managed/dot_local/bin/executable_generate-completions",
+    "managed/dot_local/bin/executable_tmx",
+    "managed/dot_local/bin/executable_update-vscode-extensions",
+    "managed/modify_private_dot_npmrc",
+    "managed/private_Library/private_Application\\ Support/private_Code/User/modify_private_settings.json",
+]
 
 [tool.uv]
 exclude-newer = "3 days"

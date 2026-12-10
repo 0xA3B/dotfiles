@@ -174,7 +174,7 @@ def run_secondary(source: Source, verb: str, flags: list[str]) -> str | None:
             return f"clone exit {code}"
     else:
         return "not cloned; run dotfiles init"
-    if template := source.shipped_config_template():
+    if (template := source.shipped_config_template()) is not None:
         return f"ships {template}"
     # init applies a fresh clone; a dry run never gets here because it clones nothing.
     if code := run(source.chezmoi("apply" if verb == "init" else verb, *flags)):
@@ -197,7 +197,7 @@ def aggregate(verb: str, flags: list[str]) -> int:
         failures.extend(
             f"{source.name}: {verb} failed ({reason})"
             for source in active_sources(repo_root())
-            if (reason := run_secondary(source, verb, flags))
+            if (reason := run_secondary(source, verb, flags)) is not None
         )
     for failure in failures:
         print(f"dotfiles: {failure}", file=sys.stderr)
@@ -223,7 +223,7 @@ def passthrough(name: str, args: list[str]) -> int:
     source = Source.at(repo_root(), name)
     if not source.is_cloned():
         return usage_error(f"no checkout at {source.checkout}")
-    if source.shipped_config_template():
+    if source.shipped_config_template() is not None:
         return 1
     return run(source.chezmoi(*args))
 

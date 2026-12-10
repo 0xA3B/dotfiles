@@ -90,7 +90,7 @@ def _source_path(relative_path: str, *, must_exist: bool = True) -> Path:
 
 
 def _source_dir() -> Path:
-    chezmoi_source_dir = os.environ.get("CHEZMOI_SOURCE_DIR")
+    chezmoi_source_dir = os.environ.get("CHEZMOI_SOURCE_DIR", "")
     if not chezmoi_source_dir:
         msg = "CHEZMOI_SOURCE_DIR is not set"
         raise ChezmoiModifyError(msg)
@@ -149,7 +149,7 @@ def _read_overlay(root: Path, path: Path, label: str) -> str:
 def _chezmoi(*args: str) -> str:
     """Run chezmoi with the binary and config of the chezmoi run that started this script."""
     executable = os.environ.get("CHEZMOI_EXECUTABLE") or "chezmoi"
-    config_file = os.environ.get("CHEZMOI_CONFIG_FILE")
+    config_file = os.environ.get("CHEZMOI_CONFIG_FILE", "")
     config_args = ["--config", config_file] if config_file else []
     try:
         result = subprocess.run(  # noqa: S603

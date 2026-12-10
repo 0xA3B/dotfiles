@@ -105,10 +105,12 @@ def load_commands() -> dict[str, CommandEntry]:
 
 def command_shells(name: str, entry: CommandEntry) -> list[str]:
     """Return the shells a command generates completions for."""
-    shells = entry.get("shells", list(DEFAULT_SHELLS))
-    if not isinstance(shells, list) or not all(isinstance(shell, str) for shell in shells):
-        raise ConfigError(f'command {name!r}: "shells" must be a list of strings')
-    return shells
+    shells: object = entry.get("shells", list(DEFAULT_SHELLS))
+    if isinstance(shells, list):
+        names = [shell for shell in shells if isinstance(shell, str)]
+        if len(names) == len(shells):
+            return names
+    raise ConfigError(f'command {name!r}: "shells" must be a list of strings')
 
 
 def command_generator(name: str, entry: CommandEntry, shell: str) -> list[str]:

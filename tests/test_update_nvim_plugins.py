@@ -71,7 +71,7 @@ def run_shim(
         env={"PATH": str(bin_dir), "UPDATE_LOG": str(log)} | environment,
         text=True,
     )
-    steps = []
+    steps: list[list[str]] = []
     for call in log.read_text().split("\x1e")[:-1]:
         step = call.split("\0")[:-1]
         if step[0] == "nvim":
@@ -242,7 +242,9 @@ class Machine:
 
     def locked_revision(self) -> str:
         """Return the plugin's revision in the lockfile."""
-        return json.loads(self.lockfile.read_text())["plugins"]["origin"]["rev"]
+        revision = json.loads(self.lockfile.read_text())["plugins"]["origin"]["rev"]
+        assert isinstance(revision, str), revision
+        return revision
 
     def installed_revision(self) -> str:
         """Return the commit the installed plugin has checked out."""
