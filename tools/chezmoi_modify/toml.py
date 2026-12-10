@@ -31,7 +31,7 @@ def merge_toml_overlay(
     live_doc = _parse_toml(live, "live")
     managed_doc = _parse_toml(managed, "managed")
     identity_config = _normalize_identity_config(array_table_identity or {})
-    _validate_identity_paths(managed_doc, path=(), identity_config=identity_config)
+    _validate_managed_overlay(managed_doc, identity_config=identity_config)
     diagnostics: list[Diagnostic] = []
     if not managed_doc:
         return MergeResult(
@@ -77,7 +77,7 @@ def compose_toml_overlays(
     composed = tomlkit.document()
     for label, text in overlays:
         overlay = _parse_toml(text, label)
-        _validate_identity_paths(overlay, path=(), identity_config=identity_config)
+        _validate_managed_overlay(overlay, identity_config=identity_config)
         _compose_table(composed, overlay, path=(), identity_config=identity_config)
     return tomlkit.dumps(composed)
 
@@ -124,16 +124,33 @@ def _compose_table(
             base[key] = deepcopy(value)
 
 
+def _validate_managed_overlay(overlay: Container, *, identity_config: _IdentityPathConfig) -> None:
+    """Reject a managed overlay with an interleaved table or an invalid identity path.
+
+    Validating the whole overlay first covers tables that a merge or composition copies whole.
+    """
+    _reject_interleaved_tables(overlay, path=())
+    _validate_identity_paths(overlay, path=(), identity_config=identity_config)
+
+
+def _reject_interleaved_tables(table: _TomlTable, *, path: tuple[str, ...]) -> None:
+    for key, value in table.items():
+        key_path = (*path, str(key))
+        _reject_interleaved_table(table, str(key), value, "managed", key_path)
+        if isinstance(value, AoT):
+            for entry in value.body:
+                _reject_interleaved_tables(entry, path=key_path)
+        # A table set only through dotted keys cannot hold a table declared by a header.
+        elif _is_mergeable_table(value):
+            _reject_interleaved_tables(value, path=key_path)
+
+
 def _validate_identity_paths(
     table: _TomlTable | OutOfOrderTableProxy,
     *,
     path: tuple[str, ...],
     identity_config: _IdentityPathConfig,
 ) -> None:
-    """Reject a managed overlay whose identity paths do not hold valid arrays of tables.
-
-    Validating the whole overlay first covers tables that a merge or composition copies whole.
-    """
     for key, value in table.items():
         key_path = (*path, str(key))
         if key_path in identity_config:
@@ -143,13 +160,37 @@ def _validate_identity_paths(
             _validate_managed_identities(value, identity_config[key_path], key_path)
             for entry in value.body:
                 _validate_identity_paths(entry, path=key_path, identity_config=identity_config)
-        # tomlkit returns a table whose declarations are interleaved with other tables as an
-        # OutOfOrderTableProxy, which is not a Table.
+        # Several dotted keys under one table, such as `tool.other = 2` and `tool.index = 1`, make
+        # that table an OutOfOrderTableProxy, which can still hold an identity path.
         elif _is_mergeable_table(value) or isinstance(value, OutOfOrderTableProxy):
             _validate_identity_paths(value, path=key_path, identity_config=identity_config)
 
 
+def _reject_interleaved_table(
+    parent: _TomlTable, key: str, value: object, source: str, path: tuple[str, ...]
+) -> None:
+    # tomlkit returns a table whose declarations interleave with other tables as an
+    # OutOfOrderTableProxy, and writes through one can corrupt the document or lose changes.
+    if not isinstance(value, OutOfOrderTableProxy):
+        return
+    # Consecutive dotted keys such as `pip.a = 1` and `pip.b = 2` also produce a proxy, which
+    # the merge handles as it does any other value.
+    body = parent.body if isinstance(parent, Container) else parent.value.body
+    if all(fragment.is_dotted() for fragment, _ in body if fragment and fragment.key == key):
+        return
+    msg = (
+        f"{source} TOML table {'.'.join(path)} is declared in interleaved parts; "
+        "declare it in one place so the managed overlay can be merged"
+    )
+    raise ChezmoiModifyError(msg)
+
+
 def _parse_toml(text: str, label: str) -> Container:
+    # tomlkit appends a new array table entry right after the last value, so text that ends
+    # without a line break would join that value and the new header on one line. A bare
+    # carriage return is left for the parser to reject.
+    if text and not text.endswith(("\n", "\r")):
+        text += "\n"
     try:
         return tomlkit.parse(text)
     except ParseError as error:
@@ -186,6 +227,7 @@ def _merge_table(
             continue
 
         live_value = live_table.get(key)
+        _reject_interleaved_table(live_table, str(key), live_value, "live", key_path)
         if _is_mergeable_table(live_value) and _is_mergeable_table(managed_value):
             _merge_table(
                 live_value,
