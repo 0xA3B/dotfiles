@@ -21,7 +21,7 @@ def git(cwd: Path, *args: str) -> None:
 
 
 @pytest.fixture
-def machine(tmp_path, monkeypatch):
+def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A home directory whose chezmoi config names a primary source and one secondary."""
     home = tmp_path / "home"
     config = home / ".config"
@@ -54,7 +54,7 @@ def dotfiles(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_init_clones_and_applies_the_secondary_with_its_own_state(machine):
+def test_init_clones_and_applies_the_secondary_with_its_own_state(machine: Path) -> None:
     result = dotfiles("init")
 
     assert result.returncode == 0, result.stderr
@@ -62,7 +62,7 @@ def test_init_clones_and_applies_the_secondary_with_its_own_state(machine):
     assert (machine / ".config/chezmoi/chezmoistate-work.boltdb").is_file()
 
 
-def test_aggregate_and_per_source_commands_act_on_the_cloned_secondary(machine):
+def test_aggregate_and_per_source_commands_act_on_the_cloned_secondary(machine: Path) -> None:
     assert dotfiles("init").returncode == 0
     (machine / ".work").write_text("drift\n")
 
@@ -79,7 +79,7 @@ def test_aggregate_and_per_source_commands_act_on_the_cloned_secondary(machine):
 
 
 @pytest.mark.usefixtures("machine")
-def test_per_source_flags_outvote_a_source_override(tmp_path):
+def test_per_source_flags_outvote_a_source_override(tmp_path: Path) -> None:
     # chezmoi takes the last value of a repeated flag, and dotfiles appends its own.
     assert dotfiles("init").returncode == 0
 
