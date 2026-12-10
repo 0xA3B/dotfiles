@@ -18,7 +18,9 @@ from chezmoi_modify.exceptions import ChezmoiModifyError
 type _IdentityConfig = Mapping[str, tuple[str, ...]]
 type _IdentityPathConfig = dict[tuple[str, ...], tuple[str, ...]]
 # A TOML document or one of its standard tables, the containers that overlays merge into.
-type _TomlTable = Container | Table
+# Consecutive dotted keys under one table, such as `pip.a = 1` and `pip.b = 2`, make tomlkit
+# return that table as an OutOfOrderTableProxy.
+type _TomlTable = Container | Table | OutOfOrderTableProxy
 
 
 def merge_toml_overlay(
@@ -98,12 +100,15 @@ def _compose_table(
     for key, value in overlay.items():
         key_path = (*path, str(key))
         base_value = base.get(key)
+        if _is_mergeable_table(value):
+            base_value = _standardize_dotted_table(base, str(key), base_value)
         if key_path in identity_config:
             if not isinstance(value, AoT):
                 msg = f"managed TOML path {'.'.join(key_path)} must be an array of tables"
                 raise ChezmoiModifyError(msg)
             identity_fields = identity_config[key_path]
-            if base_value is None:
+            # Earlier overlays passed validation, so a value here is missing or an array of tables.
+            if not isinstance(base_value, AoT):
                 base[key] = deepcopy(value)
                 continue
             for entry in value.body:
@@ -146,13 +151,14 @@ def _reject_interleaved_tables(table: _TomlTable, *, path: tuple[str, ...]) -> N
         if isinstance(value, AoT):
             for entry in value.body:
                 _reject_interleaved_tables(entry, path=key_path)
-        # A table set only through dotted keys cannot hold a table declared by a header.
-        elif _is_mergeable_table(value):
+        # A table set only through dotted keys, which tomlkit can return as a proxy, cannot hold
+        # a table declared by a header.
+        elif isinstance(value, Table):
             _reject_interleaved_tables(value, path=key_path)
 
 
 def _validate_identity_paths(
-    table: _TomlTable | OutOfOrderTableProxy,
+    table: _TomlTable,
     *,
     path: tuple[str, ...],
     identity_config: _IdentityPathConfig,
@@ -166,9 +172,7 @@ def _validate_identity_paths(
             _validate_managed_identities(value, identity_config[key_path], key_path)
             for entry in value.body:
                 _validate_identity_paths(entry, path=key_path, identity_config=identity_config)
-        # Several dotted keys under one table, such as `tool.other = 2` and `tool.index = 1`, make
-        # that table an OutOfOrderTableProxy, which can still hold an identity path.
-        elif _is_mergeable_table(value) or isinstance(value, OutOfOrderTableProxy):
+        elif _is_mergeable_table(value):
             _validate_identity_paths(value, path=key_path, identity_config=identity_config)
 
 
@@ -177,12 +181,7 @@ def _reject_interleaved_table(
 ) -> None:
     # tomlkit returns a table whose declarations interleave with other tables as an
     # OutOfOrderTableProxy, and writes through one can corrupt the document or lose changes.
-    if not isinstance(value, OutOfOrderTableProxy):
-        return
-    # Consecutive dotted keys such as `pip.a = 1` and `pip.b = 2` also produce a proxy, which
-    # the merge handles as it does any other value.
-    body = parent.body if isinstance(parent, Container) else parent.value.body
-    if all(fragment.is_dotted() for fragment, _ in body if fragment and fragment.key == key):
+    if not isinstance(value, OutOfOrderTableProxy) or _is_set_through_dotted_keys(parent, key):
         return
     msg = (
         f"{source} TOML table {'.'.join(path)} is declared in interleaved parts; "
@@ -251,6 +250,8 @@ def _merge_table(
 
         live_value = live_table.get(key)
         _reject_interleaved_table(live_table, str(key), live_value, "live", key_path)
+        if _is_mergeable_table(managed_value):
+            live_value = _standardize_dotted_table(live_table, str(key), live_value)
         if _is_mergeable_table(live_value) and _is_mergeable_table(managed_value):
             _merge_table(
                 live_value,
@@ -384,8 +385,43 @@ def _entry_matches_identity(
     )
 
 
-def _is_mergeable_table(value: object) -> TypeIs[Table]:
-    return isinstance(value, Table) and not isinstance(value, AoT)
+def _is_mergeable_table(value: object) -> TypeIs[Table | OutOfOrderTableProxy]:
+    # A proxy that reaches a merge is set through dotted keys: one declared in interleaved
+    # header parts is rejected first.
+    return isinstance(value, Table | OutOfOrderTableProxy)
+
+
+def _is_set_through_dotted_keys(parent: _TomlTable, key: str) -> bool:
+    # A table under a dotted-key proxy can only be set through dotted keys itself.
+    if isinstance(parent, OutOfOrderTableProxy):
+        return True
+    body = parent.body if isinstance(parent, Container) else parent.value.body
+    fragments = [fragment for fragment, _ in body if fragment and fragment.key == key]
+    return bool(fragments) and all(fragment.is_dotted() for fragment in fragments)
+
+
+def _standardize_dotted_table(parent: _TomlTable, key: str, value: object) -> object:
+    """Rewrite a table set only through dotted keys as a standard table and return it.
+
+    tomlkit writes a table added below a dotted key without the path above that key, and
+    replaces rather than updates a table spread over several dotted keys. Values keep their
+    original text and comments.
+    """
+    if not _is_mergeable_table(value) or not _is_set_through_dotted_keys(parent, key):
+        return value
+    parent[key] = _standard_copy(value)
+    return parent.get(key)
+
+
+def _standard_copy(value: object) -> object:
+    if not _is_mergeable_table(value):
+        return deepcopy(value)
+    # An implicit super table inserted into a parsed table renders its children's headers
+    # without the parent's path, so every rebuilt table is explicit.
+    table = tomlkit.table(is_super_table=False)
+    for key, item in value.items():
+        table[key] = _standard_copy(item)
+    return table
 
 
 def _ensure_one_trailing_newline(text: str) -> str:

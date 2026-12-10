@@ -598,3 +598,59 @@ def test_toml_overlay_rejects_a_duplicate_key_that_tomlkit_raises_while_parsing(
         merge_toml_overlay("", DUPLICATE_INLINE_KEY)
     with pytest.raises(ChezmoiModifyError, match=r"^work TOML could not be parsed: "):
         compose_toml_overlays([("core", "y = 1\n"), ("work", DUPLICATE_INLINE_KEY)])
+
+
+@pytest.mark.parametrize(
+    ("live", "managed", "expected"),
+    [
+        (
+            "pip.a = 1\npip.b = 2\n",
+            "[pip]\nc = 3\n",
+            {"pip": {"a": 1, "b": 2, "c": 3}},
+        ),
+        (
+            "[pip]\nindex = 1\n",
+            "pip.no-deps = true\npip.require-hashes = true\n",
+            {"pip": {"index": 1, "no-deps": True, "require-hashes": True}},
+        ),
+        (
+            "[tool.config]\nfoo.x = 1\n",
+            "[tool.config.foo.bar]\ny = 2\n",
+            {"tool": {"config": {"foo": {"x": 1, "bar": {"y": 2}}}}},
+        ),
+    ],
+    ids=["dotted-live", "dotted-managed", "table-below-a-dotted-key"],
+)
+def test_toml_overlay_merges_tables_set_through_dotted_keys(
+    live: str, managed: str, expected: dict[str, object]
+) -> None:
+    result = merge_toml_overlay(live, managed)
+
+    assert tomllib.loads(result.text) == expected
+    assert merge_toml_overlay(result.text, managed).text == result.text
+
+
+def test_toml_overlay_keeps_values_and_comments_of_a_dotted_live_table() -> None:
+    result = merge_toml_overlay("pip.a = 0x1  # hex\npip.b = 2\n", "[pip]\nc = 3\n")
+
+    assert result.text == "[pip]\na = 0x1  # hex\nb = 2\nc = 3\n"
+
+
+@pytest.mark.parametrize(
+    ("overlays", "expected"),
+    [
+        (
+            [("core", "pip.a = 1\npip.b = 2\n"), ("work", "[pip]\nc = 3\n")],
+            {"pip": {"a": 1, "b": 2, "c": 3}},
+        ),
+        (
+            [("core", "[tool]\nconfig.foo.x = 1\n"), ("work", "[tool.config.foo.bar]\ny = 2\n")],
+            {"tool": {"config": {"foo": {"x": 1, "bar": {"y": 2}}}}},
+        ),
+    ],
+    ids=["dotted-earlier-overlay", "table-below-a-dotted-key"],
+)
+def test_composed_overlays_merge_tables_set_through_dotted_keys(
+    overlays: list[tuple[str, str]], expected: dict[str, object]
+) -> None:
+    assert tomllib.loads(compose_toml_overlays(overlays)) == expected
