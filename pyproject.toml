@@ -96,7 +96,6 @@ ignore = [
     "E402",                # Allow CHEZMOI_SOURCE_DIR-based helper bootstrap before helper imports
 ]
 "tests/**/*" = [
-    "ANN",                 # Allow unannotated tests and fixtures; ty still checks the test suite
     "D100",                # Allow behavior-focused test modules without docstrings
     "D103",                # Allow descriptive test names instead of function docstrings
     "S101",                # Allow asserts in test suite while enforcing elsewhere
