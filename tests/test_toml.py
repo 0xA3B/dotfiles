@@ -471,12 +471,78 @@ def test_toml_overlay_merges_interleaved_tables_into_live_tables(
     assert merge_toml_overlay(result.text, managed).text == result.text
 
 
-def test_toml_overlay_keeps_the_layout_of_an_interleaved_live_table() -> None:
+def test_toml_overlay_keeps_the_layout_of_an_interleaved_table_it_does_not_change() -> None:
     live = "[tool.a]\nx = 1  # kept\n\n[other]\ny = 2\n\n[tool]\nz = 3\n"
 
-    result = merge_toml_overlay(live, "[tool]\nz = 4\n")
+    result = merge_toml_overlay(live, "[other]\ny = 4\n")
 
-    assert result.text == "[tool.a]\nx = 1  # kept\n\n[other]\ny = 2\n\n[tool]\nz = 4\n"
+    assert result.text == "[tool.a]\nx = 1  # kept\n\n[other]\ny = 4\n\n[tool]\nz = 3\n"
+
+
+def test_toml_overlay_replaces_a_split_child_of_an_interleaved_table() -> None:
+    live = "[tool.branch.a]\nx = 1\n\n[other]\ny = 2\n\n[tool.branch.b]\nx = 3\n\n[tool]\nz = 5\n"
+
+    result = merge_toml_overlay(live, "[tool]\nbranch = false\nz = 6\n")
+
+    assert tomlkit.parse(result.text).unwrap() == {
+        "tool": {"branch": False, "z": 6},
+        "other": {"y": 2},
+    }
+
+
+SPLIT_SERVERS = '[[tool.server]]\nid = "a"\n\n[other]\ny = 2\n\n[[tool.server]]\nid = "{second}"\n'
+
+
+def test_toml_overlay_appends_to_an_array_table_split_across_an_interleaved_table() -> None:
+    result = merge_toml_overlay(
+        SPLIT_SERVERS.format(second="b"),
+        '[[tool.server]]\nid = "c"\n',
+        array_table_identity={"tool.server": ("id",)},
+    )
+
+    assert tomlkit.parse(result.text).unwrap() == {
+        "tool": {"server": [{"id": "a"}, {"id": "b"}, {"id": "c"}]},
+        "other": {"y": 2},
+    }
+
+
+def test_toml_overlay_removes_a_duplicate_from_an_array_table_split_by_an_interleaved_table() -> (
+    None
+):
+    result = merge_toml_overlay(
+        SPLIT_SERVERS.format(second="a"),
+        '[[tool.server]]\nid = "a"\n',
+        array_table_identity={"tool.server": ("id",)},
+    )
+
+    assert tomlkit.parse(result.text).unwrap() == {
+        "tool": {"server": [{"id": "a"}]},
+        "other": {"y": 2},
+    }
+    assert len(result.diagnostics) == 1
+
+
+# The new tool.group table is itself declared in interleaved parts.
+NEW_INTERLEAVED_GROUP = (
+    "[tool.group.branch.a]\nx = 1\n\n[tool.sep]\ny = 2\n\n"
+    "[tool.group.branch.b]\nx = 2\n\n[tool.group]\nkeep = 5\n"
+)
+GROUP = {"branch": {"a": {"x": 1}, "b": {"x": 2}}, "keep": 5}
+
+
+def test_toml_overlay_adds_a_table_declared_in_interleaved_parts() -> None:
+    result = merge_toml_overlay(INTERLEAVED_TOOL, NEW_INTERLEAVED_GROUP)
+
+    assert tomlkit.parse(result.text).unwrap() == {
+        "tool": {"a": {"x": 1}, "z": 3, "group": GROUP, "sep": {"y": 2}},
+        "other": {"y": 2},
+    }
+
+
+def test_composed_overlays_add_a_table_declared_in_interleaved_parts() -> None:
+    composed = compose_toml_overlays([("core", "[tool]\nz = 3\n"), ("work", NEW_INTERLEAVED_GROUP)])
+
+    assert tomlkit.parse(composed).unwrap() == {"tool": {"z": 3, "group": GROUP, "sep": {"y": 2}}}
 
 
 def test_toml_overlay_matches_array_tables_by_identity_under_an_interleaved_table() -> None:

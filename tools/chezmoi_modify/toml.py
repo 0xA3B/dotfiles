@@ -93,13 +93,13 @@ def _compose_table(
 ) -> None:
     for key, value in overlay.items():
         key_path = (*path, str(key))
-        base_value = base.get(key)
+        base_value = _consolidated_value(base, key)
         if key_path in identity_config:
             if not isinstance(value, AoT):
                 msg = f"managed TOML path {'.'.join(key_path)} must be an array of tables"
                 raise ChezmoiModifyError(msg)
             identity_fields = identity_config[key_path]
-            if base_value is None:
+            if not isinstance(base_value, AoT):
                 base[key] = deepcopy(value)
                 continue
             for entry in value.body:
@@ -123,7 +123,7 @@ def _compose_table(
                 if item not in base_value:
                     base_value.append(deepcopy(item))
         else:
-            base[key] = deepcopy(value)
+            base[key] = _standalone_copy(value)
 
 
 def _validate_identity_paths(
@@ -185,7 +185,7 @@ def _merge_table(
             )
             continue
 
-        live_value = live_table.get(key)
+        live_value = _consolidated_value(live_table, key)
         if _is_mergeable_table(live_value) and _is_mergeable_table(managed_value):
             _merge_table(
                 live_value,
@@ -196,7 +196,7 @@ def _merge_table(
             )
             continue
 
-        live_table[key] = deepcopy(managed_value)
+        live_table[key] = _standalone_copy(managed_value)
 
 
 def _merge_array_table(
@@ -317,6 +317,30 @@ def _entry_matches_identity(
         field in entry and entry[field] == identity[index]
         for index, field in enumerate(identity_fields)
     )
+
+
+def _consolidated_value(table: _TomlTable, key: str) -> object:
+    """Return ``table[key]``, first rewriting an interleaved table there as one table.
+
+    Writes through a tomlkit OutOfOrderTableProxy can leave its fragment indexes stale or miss
+    the document, so a merge writes only to consolidated tables. Tables the merge does not
+    reach keep their layout.
+    """
+    value = table.get(key)
+    if isinstance(value, OutOfOrderTableProxy):
+        table[key] = _standalone_copy(value)
+        value = table.get(key)
+    return value
+
+
+def _standalone_copy(value: object) -> object:
+    """Copy a TOML value, rebuilding interleaved tables as single tables that deepcopy can copy."""
+    if not isinstance(value, OutOfOrderTableProxy):
+        return deepcopy(value)
+    table = tomlkit.table()
+    for key, item in value.items():
+        table[key] = _standalone_copy(item)
+    return table
 
 
 def _is_mergeable_table(value: object) -> TypeIs[Table | OutOfOrderTableProxy]:
