@@ -10,7 +10,7 @@ from typing import TypeIs
 import tomlkit
 from tomlkit.container import Container, OutOfOrderTableProxy
 from tomlkit.exceptions import TOMLKitError
-from tomlkit.items import AoT, Array, Table
+from tomlkit.items import AoT, Array, Item, Key, Table
 
 from chezmoi_modify.diagnostics import Diagnostic, MergeResult
 from chezmoi_modify.exceptions import ChezmoiModifyError
@@ -134,9 +134,12 @@ def _validate_managed_overlay(overlay: Container, *, identity_config: _IdentityP
     """Reject a managed overlay with an interleaved table or an invalid identity path.
 
     Validating the whole overlay first covers tables that a merge or composition copies whole.
+    The overlay's dotted-key tables are then rewritten as standard tables, so the merge copies
+    and reads only standard tables from it.
     """
     _reject_interleaved_tables(overlay, path=())
     _validate_identity_paths(overlay, path=(), identity_config=identity_config)
+    _standardize_dotted_tables(overlay)
 
 
 def _reject_interleaved_tables(table: _TomlTable, *, path: tuple[str, ...]) -> None:
@@ -177,12 +180,7 @@ def _reject_interleaved_table(
 ) -> None:
     # tomlkit returns a table whose declarations interleave with other tables as an
     # OutOfOrderTableProxy, and writes through one can corrupt the document or lose changes.
-    if not isinstance(value, OutOfOrderTableProxy):
-        return
-    # Consecutive dotted keys such as `pip.a = 1` and `pip.b = 2` also produce a proxy, which
-    # the merge handles as it does any other value.
-    body = parent.body if isinstance(parent, Container) else parent.value.body
-    if all(fragment.is_dotted() for fragment, _ in body if fragment and fragment.key == key):
+    if not isinstance(value, OutOfOrderTableProxy) or _is_set_through_dotted_keys(parent, key):
         return
     msg = (
         f"{source} TOML table {'.'.join(path)} is declared in interleaved parts; "
@@ -251,6 +249,8 @@ def _merge_table(
 
         live_value = live_table.get(key)
         _reject_interleaved_table(live_table, str(key), live_value, "live", key_path)
+        if _is_mergeable_table(managed_value):
+            live_value = _standardize_dotted_table(live_table, str(key), live_value)
         if _is_mergeable_table(live_value) and _is_mergeable_table(managed_value):
             _merge_table(
                 live_value,
@@ -386,6 +386,66 @@ def _entry_matches_identity(
 
 def _is_mergeable_table(value: object) -> TypeIs[Table]:
     return isinstance(value, Table) and not isinstance(value, AoT)
+
+
+def _body(table: _TomlTable) -> list[tuple[Key | None, Item]]:
+    return table.body if isinstance(table, Container) else table.value.body
+
+
+def _is_set_through_dotted_keys(parent: _TomlTable, key: str) -> bool:
+    fragments = [fragment for fragment, _ in _body(parent) if fragment and fragment.key == key]
+    return bool(fragments) and all(fragment.is_dotted() for fragment in fragments)
+
+
+def _standardize_dotted_table(parent: _TomlTable, key: str, value: object) -> object:
+    """Rewrite a table set only through dotted keys as a standard table and return it.
+
+    tomlkit writes a table added below a dotted key without the path above that key, and returns
+    a table spread over several dotted keys as an OutOfOrderTableProxy, which it cannot copy or
+    update reliably.
+    """
+    if not isinstance(value, Table | OutOfOrderTableProxy):
+        return value
+    if not _is_set_through_dotted_keys(parent, key):
+        return value
+    entries = [
+        entry
+        for fragment_key, fragment in _body(parent)
+        if fragment_key and fragment_key.key == key and isinstance(fragment, Table)
+        for entry in fragment.value.body
+    ]
+    parent[key] = _standard_table(entries)
+    return parent.get(key)
+
+
+def _standardize_dotted_tables(table: _TomlTable) -> None:
+    for key in list(table.keys()):
+        value = _standardize_dotted_table(table, key, table.get(key))
+        if isinstance(value, Table):
+            _standardize_dotted_tables(value)
+        elif isinstance(value, AoT):
+            for entry in value.body:
+                _standardize_dotted_tables(entry)
+
+
+def _standard_table(entries: list[tuple[Key | None, Item]]) -> Table:
+    """Build a standard table from a table body's raw entries, merging same-named subtables.
+
+    Copying raw items keeps each value's original text and comment, which reading the table as a
+    mapping loses for some types, such as booleans.
+    """
+    # An implicit super table inserted into a parsed table renders its children's headers
+    # without the parent's path, so every rebuilt table is explicit.
+    table = tomlkit.table(is_super_table=False)
+    subtables: dict[str, list[tuple[Key | None, Item]]] = {}
+    for key, item in entries:
+        if key is not None and isinstance(item, Table):
+            subtables.setdefault(key.key, []).extend(item.value.body)
+        else:
+            table.append(key.key if key is not None else None, deepcopy(item))
+    for name, subtable_entries in subtables.items():
+        table.append(name, _standard_table(subtable_entries))
+    return table
 
 
 def _ensure_one_trailing_newline(text: str) -> str:
