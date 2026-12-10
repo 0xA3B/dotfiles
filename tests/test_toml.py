@@ -482,8 +482,15 @@ def test_toml_overlay_keeps_an_interleaved_live_table_it_does_not_reach() -> Non
             ),
             "server.group",
         ),
+        (
+            (
+                '[[item]]\nid = "a"\n\n[item.group.a]\nx = 1\n\n[item.sep]\ny = 2\n\n'
+                "[item.group.b]\nx = 2\n"
+            ),
+            "item.group",
+        ),
     ],
-    ids=["top-level", "nested", "identity-entry"],
+    ids=["top-level", "nested", "identity-entry", "array-table-entry"],
 )
 def test_toml_overlay_rejects_a_managed_overlay_with_an_interleaved_table(
     managed: str, table: str
@@ -516,3 +523,18 @@ def test_composed_overlays_append_an_array_table_entry_to_an_overlay_without_a_f
     )
 
     assert tomllib.loads(composed) == {"server": [{"id": "b"}, {"id": "c"}]}
+
+
+def test_composed_overlays_with_dotted_keys_merge_into_a_live_file() -> None:
+    composed = compose_toml_overlays(
+        [("core", "[tool]\nconfig.foo = 1\n"), ("work", "[tool]\nconfig.bar = 2\n")]
+    )
+
+    result = merge_toml_overlay("", composed)
+
+    assert tomllib.loads(result.text) == {"tool": {"config": {"foo": 1, "bar": 2}}}
+
+
+def test_toml_overlay_rejects_live_text_ending_in_a_bare_carriage_return() -> None:
+    with pytest.raises(ChezmoiModifyError, match="live TOML could not be parsed"):
+        merge_toml_overlay("x = 1\r", "y = 2\n")
