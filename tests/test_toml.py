@@ -436,15 +436,29 @@ INTERLEAVED_TOOL = "[tool.a]\nx = 1\n\n[other]\ny = 2\n\n[tool]\nz = 3\n"
 
 
 @pytest.mark.parametrize(
-    "managed",
-    ["[tool]\nz = 4\n", "tool = 1\n", "[tool.a]\nx = 2\n"],
-    ids=["table", "scalar", "child"],
+    ("live", "managed", "table"),
+    [
+        (INTERLEAVED_TOOL, "[tool]\nz = 4\n", "tool"),
+        (INTERLEAVED_TOOL, "tool = 1\n", "tool"),
+        (INTERLEAVED_TOOL, "[tool.a]\nx = 2\n", "tool"),
+        (
+            (
+                "[root]\nk = 1\n\n[root.group.a]\nx = 1\n\n"
+                "[root.other]\ny = 2\n\n[root.group]\nz = 3\n"
+            ),
+            "[root.group]\nz = 4\n",
+            "root.group",
+        ),
+    ],
+    ids=["table", "scalar", "child", "nested"],
 )
-def test_toml_overlay_rejects_reaching_an_interleaved_live_table(managed: str) -> None:
-    with pytest.raises(
-        ChezmoiModifyError, match=re.escape("live TOML table tool is declared in interleaved parts")
-    ):
-        merge_toml_overlay(INTERLEAVED_TOOL, managed)
+def test_toml_overlay_rejects_reaching_an_interleaved_live_table(
+    live: str, managed: str, table: str
+) -> None:
+    message = f"live TOML table {table} is declared in interleaved parts"
+
+    with pytest.raises(ChezmoiModifyError, match=re.escape(message)):
+        merge_toml_overlay(live, managed)
 
 
 def test_toml_overlay_keeps_an_interleaved_live_table_it_does_not_reach() -> None:
@@ -461,18 +475,26 @@ def test_toml_overlay_keeps_an_interleaved_live_table_it_does_not_reach() -> Non
             "[tool.group.a]\nx = 1\n\n[tool.sep]\ny = 2\n\n[tool.group.b]\nx = 2\n",
             "tool.group",
         ),
+        (
+            (
+                '[[server]]\nid = "a"\n\n[server.group.a]\nx = 1\n\n[server.sep]\ny = 2\n\n'
+                "[server.group.b]\nx = 2\n"
+            ),
+            "server.group",
+        ),
     ],
-    ids=["top-level", "nested"],
+    ids=["top-level", "nested", "identity-entry"],
 )
 def test_toml_overlay_rejects_a_managed_overlay_with_an_interleaved_table(
     managed: str, table: str
 ) -> None:
     message = f"managed TOML table {table} is declared in interleaved parts"
+    identity = {"server": ("id",)}
 
     with pytest.raises(ChezmoiModifyError, match=re.escape(message)):
-        merge_toml_overlay("", managed)
+        merge_toml_overlay("", managed, array_table_identity=identity)
     with pytest.raises(ChezmoiModifyError, match=re.escape(message)):
-        compose_toml_overlays([("core", managed)])
+        compose_toml_overlays([("core", managed)], array_table_identity=identity)
 
 
 def test_toml_overlay_appends_an_array_table_entry_after_a_live_file_without_a_final_newline() -> (
@@ -483,3 +505,14 @@ def test_toml_overlay_appends_an_array_table_entry_after_a_live_file_without_a_f
     )
 
     assert tomllib.loads(result.text) == {"server": [{"id": "b"}, {"id": "c"}]}
+
+
+def test_composed_overlays_append_an_array_table_entry_to_an_overlay_without_a_final_newline() -> (
+    None
+):
+    composed = compose_toml_overlays(
+        [("core", '[[server]]\nid = "b"'), ("work", '[[server]]\nid = "c"')],
+        array_table_identity={"server": ("id",)},
+    )
+
+    assert tomllib.loads(composed) == {"server": [{"id": "b"}, {"id": "c"}]}
