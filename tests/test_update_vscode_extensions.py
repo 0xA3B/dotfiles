@@ -85,7 +85,7 @@ class _FakeMarketplace:
         self.gzip_body = gzip_body
 
     def __call__(self, request: urllib.request.Request, **_kwargs: object) -> _FakeResponse:
-        assert isinstance(request.data, bytes), request.data
+        assert isinstance(request.data, bytes | bytearray), request.data
         query = json.loads(request.data)
         ext_id = query["filters"][0]["criteria"][0]["value"]
         pending = self.failures.get(ext_id, [])

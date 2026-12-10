@@ -55,7 +55,7 @@ def tmux_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[TmuxCommand]:
         try:
             yield command
         finally:
-            command("kill-server")
+            run([*prefix, "kill-server"], capture_output=True, check=False)
 
 
 def test_current_directory_creates_session_and_attaches(
