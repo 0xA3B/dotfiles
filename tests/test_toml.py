@@ -133,13 +133,22 @@ def test_toml_overlay_rejects_identity_value_that_is_an_array_or_table(value: st
         )
 
 
+def test_toml_overlay_rejects_nan_identity_value() -> None:
+    with pytest.raises(ChezmoiModifyError, match="identity key id at server must not be NaN"):
+        merge_toml_overlay("", "[[server]]\nid = nan\n", array_table_identity={"server": ("id",)})
+
+
 @pytest.mark.parametrize(
     ("managed", "message"),
     [
         ('[[tool.index]]\nname = "no-url"\n', "missing identity key: url"),
         ("[tool]\nindex = false\n", "must be an array of tables"),
+        (
+            '[tool.options]\na = 1\n\n[other]\nb = 2\n\n[[tool.index]]\nname = "no-url"\n',
+            "missing identity key: url",
+        ),
     ],
-    ids=["missing-identity", "not-an-array-of-tables"],
+    ids=["missing-identity", "not-an-array-of-tables", "interleaved-tables"],
 )
 def test_toml_overlay_validates_identity_paths_inside_a_table_the_live_file_lacks(
     managed: str, message: str
@@ -367,8 +376,15 @@ def test_composed_overlays_reject_invalid_array_table_identities(
             [("core", "[tool]\nindex = false\n"), ("work", '[[tool.index]]\nurl = "x"\n')],
             "must be an array of tables",
         ),
+        (
+            [
+                ("core", "[tool.options]\na = 1\n\n[other]\nb = 2\n\n[tool]\nindex = false\n"),
+                ("work", '[[tool.index]]\nurl = "x"\n'),
+            ],
+            "must be an array of tables",
+        ),
     ],
-    ids=["missing-identity", "not-an-array-of-tables"],
+    ids=["missing-identity", "not-an-array-of-tables", "interleaved-tables"],
 )
 def test_composed_overlays_validate_identity_paths_inside_a_table_they_add(
     overlays: list[tuple[str, str]], message: str

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from typing import TypeIs
 
 import tomlkit
-from tomlkit.container import Container
+from tomlkit.container import Container, OutOfOrderTableProxy
 from tomlkit.exceptions import ParseError
 from tomlkit.items import AoT, Array, Table
 
@@ -124,7 +125,7 @@ def _compose_table(
 
 
 def _validate_identity_paths(
-    table: _TomlTable,
+    table: _TomlTable | OutOfOrderTableProxy,
     *,
     path: tuple[str, ...],
     identity_config: _IdentityPathConfig,
@@ -142,7 +143,9 @@ def _validate_identity_paths(
             _validate_managed_identities(value, identity_config[key_path], key_path)
             for entry in value.body:
                 _validate_identity_paths(entry, path=key_path, identity_config=identity_config)
-        elif _is_mergeable_table(value):
+        # tomlkit returns a table whose declarations are interleaved with other tables as an
+        # OutOfOrderTableProxy, which is not a Table.
+        elif _is_mergeable_table(value) or isinstance(value, OutOfOrderTableProxy):
             _validate_identity_paths(value, path=key_path, identity_config=identity_config)
 
 
@@ -294,6 +297,13 @@ def _entry_identity(
                 "must be a single value, not an array or table"
             )
             raise ChezmoiModifyError(msg) from error
+        # NaN never equals itself, so a NaN identity could never match the entry it created.
+        if isinstance(value, float) and math.isnan(value):
+            msg = (
+                f"managed TOML array table identity key {field} at {'.'.join(identity_path)} "
+                "must not be NaN"
+            )
+            raise ChezmoiModifyError(msg)
         values.append(value)
     return tuple(values)
 
