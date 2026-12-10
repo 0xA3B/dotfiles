@@ -467,6 +467,31 @@ def test_toml_overlay_merges_interleaved_tables_into_live_tables(
     result = merge_toml_overlay(live, managed)
 
     assert tomlkit.parse(result.text).unwrap() == expected
+    assert result.diagnostics == ()
+    assert merge_toml_overlay(result.text, managed).text == result.text
+
+
+def test_toml_overlay_keeps_the_layout_of_an_interleaved_live_table() -> None:
+    live = "[tool.a]\nx = 1  # kept\n\n[other]\ny = 2\n\n[tool]\nz = 3\n"
+
+    result = merge_toml_overlay(live, "[tool]\nz = 4\n")
+
+    assert result.text == "[tool.a]\nx = 1  # kept\n\n[other]\ny = 2\n\n[tool]\nz = 4\n"
+
+
+def test_toml_overlay_matches_array_tables_by_identity_under_an_interleaved_table() -> None:
+    live = (
+        '[tool.a]\nx = 1\n\n[other]\ny = 2\n\n[[tool.index]]\nurl = "https://a.example"\n'
+        "explicit = false\n"
+    )
+    managed = '[[tool.index]]\nurl = "https://a.example"\nexplicit = true\n'
+
+    result = merge_toml_overlay(live, managed, array_table_identity={"tool.index": ("url",)})
+
+    assert tomlkit.parse(result.text).unwrap() == {
+        "tool": {"a": {"x": 1}, "index": [{"url": "https://a.example", "explicit": True}]},
+        "other": {"y": 2},
+    }
 
 
 def test_composed_overlays_merge_a_later_interleaved_table_into_an_earlier_table() -> None:
