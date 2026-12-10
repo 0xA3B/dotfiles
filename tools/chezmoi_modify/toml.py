@@ -150,6 +150,10 @@ def _validate_identity_paths(
 
 
 def _parse_toml(text: str, label: str) -> Container:
+    # tomlkit appends a new array table entry right after the last value, so text that ends
+    # without a newline would join that value and the new header on one line.
+    if text and not text.endswith("\n"):
+        text += "\n"
     try:
         return tomlkit.parse(text)
     except ParseError as error:
@@ -322,25 +326,29 @@ def _entry_matches_identity(
 def _consolidated_value(table: _TomlTable, key: str) -> object:
     """Return ``table[key]``, first rewriting an interleaved table there as one table.
 
-    Writes through a tomlkit OutOfOrderTableProxy can leave its fragment indexes stale or miss
-    the document, so a merge writes only to consolidated tables. Tables the merge does not
-    reach keep their layout.
+    Writes through a tomlkit OutOfOrderTableProxy can leave its fragment indexes stale, miss the
+    document, or misplace tables under dotted keys, so a merge writes only to consolidated
+    tables. The rewrite keeps the table's values but not its layout or comments. Tables the merge
+    does not reach keep both.
     """
     value = table.get(key)
     if isinstance(value, OutOfOrderTableProxy):
-        table[key] = _standalone_copy(value)
+        consolidated = _standalone_copy(value)
+        table[key] = consolidated
         value = table.get(key)
+        # tomlkit gives the new table the replaced first fragment's header comment, which
+        # described only that fragment.
+        if isinstance(value, Table):
+            value.trivia.comment_ws = ""
+            value.trivia.comment = ""
     return value
 
 
 def _standalone_copy(value: object) -> object:
-    """Copy a TOML value, rebuilding interleaved tables as single tables that deepcopy can copy."""
-    if not isinstance(value, OutOfOrderTableProxy):
-        return deepcopy(value)
-    table = tomlkit.table()
-    for key, item in value.items():
-        table[key] = _standalone_copy(item)
-    return table
+    """Copy a TOML value, rebuilding an interleaved table from its values as one plain table."""
+    if isinstance(value, OutOfOrderTableProxy):
+        return tomlkit.item(value.unwrap())
+    return deepcopy(value)
 
 
 def _is_mergeable_table(value: object) -> TypeIs[Table | OutOfOrderTableProxy]:

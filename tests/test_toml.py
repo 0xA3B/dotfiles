@@ -1,4 +1,5 @@
 import re
+import tomllib
 from textwrap import dedent
 
 import pytest
@@ -583,3 +584,32 @@ def test_composed_overlays_replace_part_of_an_interleaved_table_from_an_earlier_
     assert tomlkit.parse(composed).unwrap() == {
         "tool": {"group": {"branch": False, "keep": 6}, "sep": {"y": 2}}
     }
+
+
+def test_toml_overlay_adds_a_table_below_a_dotted_key_in_an_interleaved_table() -> None:
+    live = "[tool.config]\nfoo.x = 1\n\n[other]\ny = 2\n\n[tool]\nkeep = 1\n"
+
+    result = merge_toml_overlay(live, "[tool.config.foo.bar]\ny = 2\n")
+
+    assert tomllib.loads(result.text) == {
+        "tool": {"keep": 1, "config": {"foo": {"x": 1, "bar": {"y": 2}}}},
+        "other": {"y": 2},
+    }
+
+
+def test_toml_overlay_drops_a_fragment_comment_instead_of_moving_it_to_the_merged_table() -> None:
+    live = "[tool.a]  # about a\nx = 1\n\n[other]\ny = 2\n\n[tool]\nz = 3\n"
+
+    result = merge_toml_overlay(live, "[tool]\nz = 4\n")
+
+    assert result.text == "[tool]\nz = 4\n\n[tool.a]\nx = 1\n\n[other]\ny = 2\n"
+
+
+def test_toml_overlay_appends_an_array_table_entry_after_a_live_file_without_a_final_newline() -> (
+    None
+):
+    result = merge_toml_overlay(
+        '[[server]]\nid = "b"', '[[server]]\nid = "c"\n', array_table_identity={"server": ("id",)}
+    )
+
+    assert tomllib.loads(result.text) == {"server": [{"id": "b"}, {"id": "c"}]}
