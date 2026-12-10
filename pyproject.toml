@@ -30,9 +30,9 @@ cache-dir = ".cache/ruff"
 target-version = "py314"
 unsafe-fixes = false
 extend-exclude = [".venv/", ".cache/", ".local/", "node_modules/"]
-# Python executables and modify scripts are not matched by the default *.py include
+# Python executables and modify scripts are not matched by the default *.py include. Ruff reads
+# every *.toml file as TOML, so it cannot lint managed/dot_config/uv/modify_uv.toml; ty checks it.
 extend-include = [
-    "managed/dot_config/uv/modify_uv.toml",
     "managed/dot_local/bin/executable_dotfiles",
     "managed/dot_local/bin/executable_generate-completions",
     "managed/dot_local/bin/executable_tmx",
@@ -138,9 +138,9 @@ extra-paths = ["tools"]
 [tool.ty.rules]
 all = "error"
 
-# ty discovers only *.py files and skips hidden directories and PEP 723 scripts, so the Python
-# executables and modify scripts are listed explicitly. Modify templates that only include
-# modify_jsonc_overlay_directory.py are not Python until chezmoi renders them.
+# List each Python file under managed/ by path: most have no .py extension, which ty needs to find
+# a file on its own. Modify templates that only include modify_jsonc_overlay_directory.py are not
+# Python until chezmoi renders them.
 [tool.ty.src]
 include = [
     "tools",
