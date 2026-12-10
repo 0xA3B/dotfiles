@@ -127,7 +127,7 @@ def _compose_table(
                 if item not in base_value:
                     base_value.append(deepcopy(item))
         else:
-            base[key] = deepcopy(value)
+            _write_value(base, str(key), base_value, _raw_item(overlay, str(key)))
 
 
 def _validate_managed_overlay(overlay: Container, *, identity_config: _IdentityPathConfig) -> None:
@@ -261,7 +261,7 @@ def _merge_table(
             )
             continue
 
-        live_table[key] = deepcopy(managed_value)
+        _write_value(live_table, str(key), live_value, _raw_item(managed_table, str(key)))
 
 
 def _merge_array_table(
@@ -382,6 +382,44 @@ def _entry_matches_identity(
         field in entry and entry[field] == identity[index]
         for index, field in enumerate(identity_fields)
     )
+
+
+def _raw_item(table: _TomlTable, key: str) -> object:
+    # Reading a table as a mapping returns booleans as plain bool values, without the comment.
+    container = table if isinstance(table, Container) else table.value
+    return container.item(key)
+
+
+def _write_value(table: _TomlTable, key: str, current: object, item: object) -> None:
+    """Write a managed item over the current value unless both hold the same TOML value.
+
+    Skipping an unchanged value keeps the live text, such as a hex integer or the blank lines
+    around an array of tables, so applying an overlay again changes nothing. tomlkit keeps the
+    current comment when the managed item has none.
+    """
+    if current is not None and _same_toml_value(current, item):
+        return
+    table[key] = deepcopy(item)
+
+
+def _same_toml_value(left: object, right: object) -> bool:
+    return _canonical(_plain(left)) == _canonical(_plain(right))
+
+
+def _plain(value: object) -> object:
+    if isinstance(value, Item | Container | OutOfOrderTableProxy):
+        return value.unwrap()
+    return value
+
+
+def _canonical(value: object) -> object:
+    # Tag each value with its type, because bool is a subclass of int in Python and TOML `1`
+    # and `true` differ.
+    if isinstance(value, dict):
+        return ("table", sorted((str(key), _canonical(item)) for key, item in value.items()))
+    if isinstance(value, list):
+        return ("array", [_canonical(item) for item in value])
+    return (type(value).__name__, value)
 
 
 def _is_mergeable_table(value: object) -> TypeIs[Table]:

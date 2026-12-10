@@ -693,3 +693,46 @@ def test_toml_overlay_merges_dotted_key_tables_inside_an_identity_array_table_en
     assert merge_toml_overlay(
         result.text, managed, array_table_identity={"items": ("id",)}
     ).text == (result.text)
+
+
+def test_toml_overlay_output_is_stable_after_an_array_table_followed_by_a_table() -> None:
+    managed = "z = 2\n[[a]]\nx = 3\n[b]\nx = 1\n"
+
+    first = merge_toml_overlay("", managed).text
+
+    assert merge_toml_overlay(first, managed).text == first
+
+
+@pytest.mark.parametrize(
+    ("live", "managed", "expected"),
+    [
+        ("[a]\nn = 0x1  # live\n", "[a]\nn = 1\n", "[a]\nn = 0x1  # live\n"),
+        (
+            "[a]\nenabled = false  # disabled pending review\n",
+            "[a]\nenabled = true  # review complete\n",
+            "[a]\nenabled = true  # review complete\n",
+        ),
+        ("[a]\nflag = false  # old\n", "[a]\nflag = true\n", "[a]\nflag = true  # old\n"),
+        ("[a]\nn = 1  # old\n", "[a]\nn = 2\n", "[a]\nn = 2  # old\n"),
+        ("[a]\nv = 1\n", "[a]\nv = true\n", "[a]\nv = true\n"),
+    ],
+    ids=[
+        "unchanged-keeps-live-text",
+        "changed-bool-takes-managed-comment",
+        "changed-bool-keeps-live-comment",
+        "changed-int-keeps-live-comment",
+        "changed-type",
+    ],
+)
+def test_toml_overlay_keeps_unchanged_values_and_writes_changed_ones_with_managed_comments(
+    live: str, managed: str, expected: str
+) -> None:
+    assert merge_toml_overlay(live, managed).text == expected
+
+
+def test_composed_overlays_take_a_later_overlay_value_with_its_comment() -> None:
+    composed = compose_toml_overlays(
+        [("core", "enabled = false  # core\n"), ("work", "enabled = true  # work\n")]
+    )
+
+    assert composed == "enabled = true  # work\n"
