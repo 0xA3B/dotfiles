@@ -522,7 +522,7 @@ def test_toml_overlay_removes_a_duplicate_from_an_array_table_split_by_an_interl
     assert len(result.diagnostics) == 1
 
 
-# The new tool.group table is itself declared in interleaved parts.
+# The new tool.group table is declared in interleaved parts, and so is its tool.group.branch.
 NEW_INTERLEAVED_GROUP = (
     "[tool.group.branch.a]\nx = 1\n\n[tool.sep]\ny = 2\n\n"
     "[tool.group.branch.b]\nx = 2\n\n[tool.group]\nkeep = 5\n"
@@ -548,14 +548,20 @@ def test_composed_overlays_add_a_table_declared_in_interleaved_parts() -> None:
 def test_toml_overlay_matches_array_tables_by_identity_under_an_interleaved_table() -> None:
     live = (
         '[tool.a]\nx = 1\n\n[other]\ny = 2\n\n[[tool.index]]\nurl = "https://a.example"\n'
-        "explicit = false\n"
+        'name = "a"\nexplicit = false\n\n[[tool.index]]\nurl = "https://b.example"\n'
     )
     managed = '[[tool.index]]\nurl = "https://a.example"\nexplicit = true\n'
 
     result = merge_toml_overlay(live, managed, array_table_identity={"tool.index": ("url",)})
 
     assert tomlkit.parse(result.text).unwrap() == {
-        "tool": {"a": {"x": 1}, "index": [{"url": "https://a.example", "explicit": True}]},
+        "tool": {
+            "a": {"x": 1},
+            "index": [
+                {"url": "https://a.example", "name": "a", "explicit": True},
+                {"url": "https://b.example"},
+            ],
+        },
         "other": {"y": 2},
     }
 
@@ -566,4 +572,14 @@ def test_composed_overlays_merge_a_later_interleaved_table_into_an_earlier_table
     assert tomlkit.parse(composed).unwrap() == {
         "tool": {"w": 5, "a": {"x": 1}, "z": 3},
         "other": {"y": 2},
+    }
+
+
+def test_composed_overlays_replace_part_of_an_interleaved_table_from_an_earlier_overlay() -> None:
+    composed = compose_toml_overlays(
+        [("core", NEW_INTERLEAVED_GROUP), ("work", "[tool.group]\nbranch = false\nkeep = 6\n")]
+    )
+
+    assert tomlkit.parse(composed).unwrap() == {
+        "tool": {"group": {"branch": False, "keep": 6}, "sep": {"y": 2}}
     }
