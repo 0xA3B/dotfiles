@@ -96,7 +96,6 @@ ignore = [
     "E402",                # Allow CHEZMOI_SOURCE_DIR-based helper bootstrap before helper imports
 ]
 "tests/**/*" = [
-    "ANN",                 # Allow unannotated tests and fixtures; ty still checks the test suite
     "D100",                # Allow behavior-focused test modules without docstrings
     "D103",                # Allow descriptive test names instead of function docstrings
     "S101",                # Allow asserts in test suite while enforcing elsewhere
@@ -108,6 +107,11 @@ ignore = [
 "tools/**/*" = [
     "PT",                  # Disable pytest rules for src files
 ]
+
+[tool.ruff.lint.flake8-annotations]
+# Test fakes forward **kwargs to subprocess.run, whose keyword arguments have many types, so
+# annotating them Any is allowed.
+allow-star-arg-any = true
 
 [tool.ruff.lint.flake8-quotes]
 inline-quotes = "double"
