@@ -121,6 +121,33 @@ def test_toml_overlay_rejects_duplicate_managed_array_table_identity() -> None:
         merge_toml_overlay("", managed, array_table_identity={"index": ("url",)})
 
 
+@pytest.mark.parametrize(
+    "value", ['["https://a.example"]', '{ host = "a.example" }'], ids=["array", "inline-table"]
+)
+def test_toml_overlay_rejects_identity_value_that_is_an_array_or_table(value: str) -> None:
+    with pytest.raises(
+        ChezmoiModifyError, match="identity key url at index must be a single value"
+    ):
+        merge_toml_overlay(
+            "", f"[[index]]\nurl = {value}\n", array_table_identity={"index": ("url",)}
+        )
+
+
+@pytest.mark.parametrize(
+    ("managed", "message"),
+    [
+        ('[[tool.index]]\nname = "no-url"\n', "missing identity key: url"),
+        ("[tool]\nindex = false\n", "must be an array of tables"),
+    ],
+    ids=["missing-identity", "not-an-array-of-tables"],
+)
+def test_toml_overlay_validates_identity_paths_inside_a_table_the_live_file_lacks(
+    managed: str, message: str
+) -> None:
+    with pytest.raises(ChezmoiModifyError, match=message):
+        merge_toml_overlay("", managed, array_table_identity={"tool.index": ("url",)})
+
+
 def test_toml_overlay_supports_dotted_array_table_identity_paths() -> None:
     live = dedent(
         """\
@@ -330,3 +357,21 @@ def test_composed_overlays_reject_invalid_array_table_identities(
             [("core", '[[index]]\nurl = "https://b.example"\n'), ("work", overlay)],
             array_table_identity={"index": ("url",)},
         )
+
+
+@pytest.mark.parametrize(
+    ("overlays", "message"),
+    [
+        ([("core", '[[tool.index]]\nname = "no-url"\n')], "missing identity key: url"),
+        (
+            [("core", "[tool]\nindex = false\n"), ("work", '[[tool.index]]\nurl = "x"\n')],
+            "must be an array of tables",
+        ),
+    ],
+    ids=["missing-identity", "not-an-array-of-tables"],
+)
+def test_composed_overlays_validate_identity_paths_inside_a_table_they_add(
+    overlays: list[tuple[str, str]], message: str
+) -> None:
+    with pytest.raises(ChezmoiModifyError, match=message):
+        compose_toml_overlays(overlays, array_table_identity={"tool.index": ("url",)})
