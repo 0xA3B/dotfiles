@@ -5,12 +5,13 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
+from datetime import date, datetime, time
 from typing import TypeIs
 
 import tomlkit
 from tomlkit.container import Container, OutOfOrderTableProxy
 from tomlkit.exceptions import TOMLKitError
-from tomlkit.items import AoT, Array, Item, Key, Table
+from tomlkit.items import AoT, Array, InlineTable, Item, Key, Table
 
 from chezmoi_modify.diagnostics import Diagnostic, MergeResult
 from chezmoi_modify.exceptions import ChezmoiModifyError
@@ -127,7 +128,9 @@ def _compose_table(
                 if item not in base_value:
                     base_value.append(deepcopy(item))
         else:
-            base[key] = deepcopy(value)
+            # Composition writes even an equal value, because a later overlay merges differently
+            # into, for example, a standard table than into an inline table.
+            base[key] = deepcopy(_raw_item(overlay, str(key)))
 
 
 def _validate_managed_overlay(overlay: Container, *, identity_config: _IdentityPathConfig) -> None:
@@ -261,7 +264,7 @@ def _merge_table(
             )
             continue
 
-        live_table[key] = deepcopy(managed_value)
+        _write_value(live_table, str(key), live_value, _raw_item(managed_table, str(key)))
 
 
 def _merge_array_table(
@@ -382,6 +385,54 @@ def _entry_matches_identity(
         field in entry and entry[field] == identity[index]
         for index, field in enumerate(identity_fields)
     )
+
+
+def _raw_item(table: _TomlTable, key: str) -> object:
+    # Reading a table as a mapping returns booleans as plain bool values, without the comment.
+    container = table if isinstance(table, Container) else table.value
+    return container.item(key)
+
+
+def _write_value(table: _TomlTable, key: str, current: object, item: object) -> None:
+    """Write a managed item over the current value unless both hold the same TOML value.
+
+    Skipping an unchanged value keeps the live text, such as a hex integer or the blank lines
+    around an array of tables, so applying an overlay again changes nothing. When tomlkit replaces
+    a scalar value in place, it keeps the current comment if the managed item has none.
+    """
+    if current is not None and _same_toml_value(current, item):
+        return
+    table[key] = deepcopy(item)
+
+
+def _same_toml_value(left: object, right: object) -> bool:
+    return _canonical(left) == _canonical(right)
+
+
+def _canonical(value: object) -> object:
+    """Return a comparable form that differs wherever the TOML value or its container form does.
+
+    Container forms count because a later merge treats an inline table or an inline array as one
+    value but merges into a standard table or an array of tables.
+    """
+    if isinstance(value, InlineTable):
+        return ("inline-table", sorted((str(k), _canonical(v)) for k, v in value.items()))
+    if isinstance(value, Container | Table | OutOfOrderTableProxy):
+        return ("table", sorted((str(k), _canonical(v)) for k, v in value.items()))
+    if isinstance(value, AoT):
+        return ("array-of-tables", [_canonical(entry) for entry in value.body])
+    if isinstance(value, list):
+        return ("array", [_canonical(item) for item in value])
+    plain = value.unwrap() if isinstance(value, Item) else value
+    # Python equality treats `-0.0` and `0.0` as equal and NaN as unequal to itself, compares
+    # datetimes as instants regardless of offset, and keeps only microseconds; TOML keeps all of
+    # these apart. bool is a subclass of int, so the type name also separates TOML `1` from `true`.
+    if isinstance(plain, float):
+        return ("float", repr(plain), math.copysign(1.0, plain))
+    if isinstance(plain, datetime | date | time):
+        text = value.as_string() if isinstance(value, Item) else plain.isoformat()
+        return (type(plain).__name__, text)
+    return (type(plain).__name__, plain)
 
 
 def _is_mergeable_table(value: object) -> TypeIs[Table]:
