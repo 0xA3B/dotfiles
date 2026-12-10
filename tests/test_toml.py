@@ -586,3 +586,15 @@ def test_toml_overlay_rejects_a_managed_layout_that_tomlkit_cannot_read() -> Non
 def test_composed_overlays_reject_an_overlay_layout_that_tomlkit_cannot_read() -> None:
     with pytest.raises(ChezmoiModifyError, match=r"^work TOML could not be read: .*server"):
         compose_toml_overlays([("core", "x = 1\n"), ("work", ARRAY_ENTRY_EXTENDED_LATER)])
+
+
+DUPLICATE_INLINE_KEY = "x = {a = 1, a = 2}\n"
+
+
+def test_toml_overlay_rejects_a_duplicate_key_that_tomlkit_raises_while_parsing() -> None:
+    with pytest.raises(ChezmoiModifyError, match=r"^live TOML could not be parsed: "):
+        merge_toml_overlay(DUPLICATE_INLINE_KEY, "y = 1\n")
+    with pytest.raises(ChezmoiModifyError, match=r"^managed TOML could not be parsed: "):
+        merge_toml_overlay("", DUPLICATE_INLINE_KEY)
+    with pytest.raises(ChezmoiModifyError, match=r"^work TOML could not be parsed: "):
+        compose_toml_overlays([("core", "y = 1\n"), ("work", DUPLICATE_INLINE_KEY)])

@@ -9,7 +9,7 @@ from typing import TypeIs
 
 import tomlkit
 from tomlkit.container import Container, OutOfOrderTableProxy
-from tomlkit.exceptions import ParseError, TOMLKitError
+from tomlkit.exceptions import TOMLKitError
 from tomlkit.items import AoT, Array, Table
 
 from chezmoi_modify.diagnostics import Diagnostic, MergeResult
@@ -197,9 +197,11 @@ def _parse_toml(text: str, label: str) -> Container:
     # carriage return is left for the parser to reject.
     if text and not text.endswith(("\n", "\r")):
         text += "\n"
+    # tomlkit raises KeyAlreadyPresent rather than a ParseError for some invalid input, such as
+    # a key repeated inside an inline table.
     try:
         return tomlkit.parse(text)
-    except ParseError as error:
+    except TOMLKitError as error:
         msg = f"{label} TOML could not be parsed: {error}"
         raise ChezmoiModifyError(msg) from error
 
