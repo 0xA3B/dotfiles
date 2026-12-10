@@ -18,9 +18,7 @@ from chezmoi_modify.exceptions import ChezmoiModifyError
 type _IdentityConfig = Mapping[str, tuple[str, ...]]
 type _IdentityPathConfig = dict[tuple[str, ...], tuple[str, ...]]
 # A TOML document or one of its standard tables, the containers that overlays merge into.
-# tomlkit returns a standard table whose declarations interleave with other tables as an
-# OutOfOrderTableProxy, which is not a Table.
-type _TomlTable = Container | Table | OutOfOrderTableProxy
+type _TomlTable = Container | Table
 
 
 def merge_toml_overlay(
@@ -33,7 +31,7 @@ def merge_toml_overlay(
     live_doc = _parse_toml(live, "live")
     managed_doc = _parse_toml(managed, "managed")
     identity_config = _normalize_identity_config(array_table_identity or {})
-    _validate_identity_paths(managed_doc, path=(), identity_config=identity_config)
+    _validate_managed_overlay(managed_doc, path=(), identity_config=identity_config)
     diagnostics: list[Diagnostic] = []
     if not managed_doc:
         return MergeResult(
@@ -79,7 +77,7 @@ def compose_toml_overlays(
     composed = tomlkit.document()
     for label, text in overlays:
         overlay = _parse_toml(text, label)
-        _validate_identity_paths(overlay, path=(), identity_config=identity_config)
+        _validate_managed_overlay(overlay, path=(), identity_config=identity_config)
         _compose_table(composed, overlay, path=(), identity_config=identity_config)
     return tomlkit.dumps(composed)
 
@@ -93,13 +91,13 @@ def _compose_table(
 ) -> None:
     for key, value in overlay.items():
         key_path = (*path, str(key))
-        base_value = _consolidated_value(base, key)
+        base_value = base.get(key)
         if key_path in identity_config:
             if not isinstance(value, AoT):
                 msg = f"managed TOML path {'.'.join(key_path)} must be an array of tables"
                 raise ChezmoiModifyError(msg)
             identity_fields = identity_config[key_path]
-            if not isinstance(base_value, AoT):
+            if base_value is None:
                 base[key] = deepcopy(value)
                 continue
             for entry in value.body:
@@ -123,30 +121,42 @@ def _compose_table(
                 if item not in base_value:
                     base_value.append(deepcopy(item))
         else:
-            base[key] = _standalone_copy(value)
+            base[key] = deepcopy(value)
 
 
-def _validate_identity_paths(
+def _validate_managed_overlay(
     table: _TomlTable,
     *,
     path: tuple[str, ...],
     identity_config: _IdentityPathConfig,
 ) -> None:
-    """Reject a managed overlay whose identity paths do not hold valid arrays of tables.
+    """Reject a managed overlay with an interleaved table or an invalid identity path.
 
     Validating the whole overlay first covers tables that a merge or composition copies whole.
     """
     for key, value in table.items():
         key_path = (*path, str(key))
+        _reject_interleaved_table(value, "managed", key_path)
         if key_path in identity_config:
             if not isinstance(value, AoT):
                 msg = f"managed TOML path {'.'.join(key_path)} must be an array of tables"
                 raise ChezmoiModifyError(msg)
             _validate_managed_identities(value, identity_config[key_path], key_path)
             for entry in value.body:
-                _validate_identity_paths(entry, path=key_path, identity_config=identity_config)
+                _validate_managed_overlay(entry, path=key_path, identity_config=identity_config)
         elif _is_mergeable_table(value):
-            _validate_identity_paths(value, path=key_path, identity_config=identity_config)
+            _validate_managed_overlay(value, path=key_path, identity_config=identity_config)
+
+
+def _reject_interleaved_table(value: object, source: str, path: tuple[str, ...]) -> None:
+    # tomlkit returns a table whose declarations interleave with other tables as an
+    # OutOfOrderTableProxy, and writes through one can corrupt the document or lose changes.
+    if isinstance(value, OutOfOrderTableProxy):
+        msg = (
+            f"{source} TOML table {'.'.join(path)} is declared in interleaved parts; "
+            "declare it in one place so the managed overlay can be merged"
+        )
+        raise ChezmoiModifyError(msg)
 
 
 def _parse_toml(text: str, label: str) -> Container:
@@ -189,7 +199,8 @@ def _merge_table(
             )
             continue
 
-        live_value = _consolidated_value(live_table, key)
+        live_value = live_table.get(key)
+        _reject_interleaved_table(live_value, "live", key_path)
         if _is_mergeable_table(live_value) and _is_mergeable_table(managed_value):
             _merge_table(
                 live_value,
@@ -200,7 +211,7 @@ def _merge_table(
             )
             continue
 
-        live_table[key] = _standalone_copy(managed_value)
+        live_table[key] = deepcopy(managed_value)
 
 
 def _merge_array_table(
@@ -323,36 +334,8 @@ def _entry_matches_identity(
     )
 
 
-def _consolidated_value(table: _TomlTable, key: str) -> object:
-    """Return ``table[key]``, first rewriting an interleaved table there as one table.
-
-    Writes through a tomlkit OutOfOrderTableProxy can leave its fragment indexes stale, miss the
-    document, or misplace tables under dotted keys, so a merge writes only to consolidated
-    tables. The rewrite keeps the table's values but not its layout or comments. Tables the merge
-    does not reach keep both.
-    """
-    value = table.get(key)
-    if isinstance(value, OutOfOrderTableProxy):
-        consolidated = _standalone_copy(value)
-        table[key] = consolidated
-        value = table.get(key)
-        # tomlkit gives the new table the replaced first fragment's header comment, which
-        # described only that fragment.
-        if isinstance(value, Table):
-            value.trivia.comment_ws = ""
-            value.trivia.comment = ""
-    return value
-
-
-def _standalone_copy(value: object) -> object:
-    """Copy a TOML value, rebuilding an interleaved table from its values as one plain table."""
-    if isinstance(value, OutOfOrderTableProxy):
-        return tomlkit.item(value.unwrap())
-    return deepcopy(value)
-
-
-def _is_mergeable_table(value: object) -> TypeIs[Table | OutOfOrderTableProxy]:
-    return isinstance(value, Table | OutOfOrderTableProxy)
+def _is_mergeable_table(value: object) -> TypeIs[Table]:
+    return isinstance(value, Table) and not isinstance(value, AoT)
 
 
 def _ensure_one_trailing_newline(text: str) -> str:

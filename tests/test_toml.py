@@ -144,12 +144,8 @@ def test_toml_overlay_rejects_nan_identity_value() -> None:
     [
         ('[[tool.index]]\nname = "no-url"\n', "at tool.index missing identity key: url"),
         ("[tool]\nindex = false\n", "managed TOML path tool.index must be an array of tables"),
-        (
-            '[tool.options]\na = 1\n\n[other]\nb = 2\n\n[[tool.index]]\nname = "no-url"\n',
-            "at tool.index missing identity key: url",
-        ),
     ],
-    ids=["missing-identity", "not-an-array-of-tables", "interleaved-tables"],
+    ids=["missing-identity", "not-an-array-of-tables"],
 )
 def test_toml_overlay_validates_identity_paths_inside_a_table_the_live_file_lacks(
     managed: str, message: str
@@ -381,15 +377,8 @@ def test_composed_overlays_reject_invalid_array_table_identities(
             [("core", "[tool]\nindex = false\n"), ("work", '[[tool.index]]\nurl = "x"\n')],
             "managed TOML path tool.index must be an array of tables",
         ),
-        (
-            [
-                ("core", "[tool.options]\na = 1\n\n[other]\nb = 2\n\n[tool]\nindex = false\n"),
-                ("work", '[[tool.index]]\nurl = "x"\n'),
-            ],
-            "managed TOML path tool.index must be an array of tables",
-        ),
     ],
-    ids=["missing-identity", "not-an-array-of-tables", "interleaved-tables"],
+    ids=["missing-identity", "not-an-array-of-tables"],
 )
 def test_composed_overlays_validate_identity_paths_inside_a_table_they_add(
     overlays: list[tuple[str, str]], message: str
@@ -442,167 +431,48 @@ def test_composed_overlays_merge_array_table_entries_at_a_dotted_identity_path()
 
 
 # tomlkit parses a table whose declarations interleave with other tables as an
-# OutOfOrderTableProxy rather than a Table.
+# OutOfOrderTableProxy, which it cannot reliably update.
 INTERLEAVED_TOOL = "[tool.a]\nx = 1\n\n[other]\ny = 2\n\n[tool]\nz = 3\n"
 
 
 @pytest.mark.parametrize(
-    ("live", "managed", "expected"),
+    "managed",
+    ["[tool]\nz = 4\n", "tool = 1\n", "[tool.a]\nx = 2\n"],
+    ids=["table", "scalar", "child"],
+)
+def test_toml_overlay_rejects_reaching_an_interleaved_live_table(managed: str) -> None:
+    with pytest.raises(
+        ChezmoiModifyError, match=re.escape("live TOML table tool is declared in interleaved parts")
+    ):
+        merge_toml_overlay(INTERLEAVED_TOOL, managed)
+
+
+def test_toml_overlay_keeps_an_interleaved_live_table_it_does_not_reach() -> None:
+    result = merge_toml_overlay(INTERLEAVED_TOOL, "[other]\ny = 4\n")
+
+    assert result.text == "[tool.a]\nx = 1\n\n[other]\ny = 4\n\n[tool]\nz = 3\n"
+
+
+@pytest.mark.parametrize(
+    ("managed", "table"),
     [
+        (INTERLEAVED_TOOL, "tool"),
         (
-            "[tool]\nkeep = true\n",
-            INTERLEAVED_TOOL,
-            {"tool": {"keep": True, "a": {"x": 1}, "z": 3}, "other": {"y": 2}},
-        ),
-        (
-            INTERLEAVED_TOOL,
-            "[tool]\nz = 4\n",
-            {"tool": {"a": {"x": 1}, "z": 4}, "other": {"y": 2}},
+            "[tool.group.a]\nx = 1\n\n[tool.sep]\ny = 2\n\n[tool.group.b]\nx = 2\n",
+            "tool.group",
         ),
     ],
-    ids=["interleaved-managed", "interleaved-live"],
+    ids=["top-level", "nested"],
 )
-def test_toml_overlay_merges_interleaved_tables_into_live_tables(
-    live: str, managed: str, expected: dict[str, object]
+def test_toml_overlay_rejects_a_managed_overlay_with_an_interleaved_table(
+    managed: str, table: str
 ) -> None:
-    result = merge_toml_overlay(live, managed)
+    message = f"managed TOML table {table} is declared in interleaved parts"
 
-    assert tomlkit.parse(result.text).unwrap() == expected
-    assert result.diagnostics == ()
-    assert merge_toml_overlay(result.text, managed).text == result.text
-
-
-def test_toml_overlay_keeps_the_layout_of_an_interleaved_table_it_does_not_change() -> None:
-    live = "[tool.a]\nx = 1  # kept\n\n[other]\ny = 2\n\n[tool]\nz = 3\n"
-
-    result = merge_toml_overlay(live, "[other]\ny = 4\n")
-
-    assert result.text == "[tool.a]\nx = 1  # kept\n\n[other]\ny = 4\n\n[tool]\nz = 3\n"
-
-
-def test_toml_overlay_replaces_a_split_child_of_an_interleaved_table() -> None:
-    live = "[tool.branch.a]\nx = 1\n\n[other]\ny = 2\n\n[tool.branch.b]\nx = 3\n\n[tool]\nz = 5\n"
-
-    result = merge_toml_overlay(live, "[tool]\nbranch = false\nz = 6\n")
-
-    assert tomlkit.parse(result.text).unwrap() == {
-        "tool": {"branch": False, "z": 6},
-        "other": {"y": 2},
-    }
-
-
-SPLIT_SERVERS = '[[tool.server]]\nid = "a"\n\n[other]\ny = 2\n\n[[tool.server]]\nid = "{second}"\n'
-
-
-def test_toml_overlay_appends_to_an_array_table_split_across_an_interleaved_table() -> None:
-    result = merge_toml_overlay(
-        SPLIT_SERVERS.format(second="b"),
-        '[[tool.server]]\nid = "c"\n',
-        array_table_identity={"tool.server": ("id",)},
-    )
-
-    assert tomlkit.parse(result.text).unwrap() == {
-        "tool": {"server": [{"id": "a"}, {"id": "b"}, {"id": "c"}]},
-        "other": {"y": 2},
-    }
-
-
-def test_toml_overlay_removes_a_duplicate_from_an_array_table_split_by_an_interleaved_table() -> (
-    None
-):
-    result = merge_toml_overlay(
-        SPLIT_SERVERS.format(second="a"),
-        '[[tool.server]]\nid = "a"\n',
-        array_table_identity={"tool.server": ("id",)},
-    )
-
-    assert tomlkit.parse(result.text).unwrap() == {
-        "tool": {"server": [{"id": "a"}]},
-        "other": {"y": 2},
-    }
-    assert len(result.diagnostics) == 1
-
-
-# The new tool.group table is declared in interleaved parts, and so is its tool.group.branch.
-NEW_INTERLEAVED_GROUP = (
-    "[tool.group.branch.a]\nx = 1\n\n[tool.sep]\ny = 2\n\n"
-    "[tool.group.branch.b]\nx = 2\n\n[tool.group]\nkeep = 5\n"
-)
-GROUP = {"branch": {"a": {"x": 1}, "b": {"x": 2}}, "keep": 5}
-
-
-def test_toml_overlay_adds_a_table_declared_in_interleaved_parts() -> None:
-    result = merge_toml_overlay(INTERLEAVED_TOOL, NEW_INTERLEAVED_GROUP)
-
-    assert tomlkit.parse(result.text).unwrap() == {
-        "tool": {"a": {"x": 1}, "z": 3, "group": GROUP, "sep": {"y": 2}},
-        "other": {"y": 2},
-    }
-
-
-def test_composed_overlays_add_a_table_declared_in_interleaved_parts() -> None:
-    composed = compose_toml_overlays([("core", "[tool]\nz = 3\n"), ("work", NEW_INTERLEAVED_GROUP)])
-
-    assert tomlkit.parse(composed).unwrap() == {"tool": {"z": 3, "group": GROUP, "sep": {"y": 2}}}
-
-
-def test_toml_overlay_matches_array_tables_by_identity_under_an_interleaved_table() -> None:
-    live = (
-        '[tool.a]\nx = 1\n\n[other]\ny = 2\n\n[[tool.index]]\nurl = "https://a.example"\n'
-        'name = "a"\nexplicit = false\n\n[[tool.index]]\nurl = "https://b.example"\n'
-    )
-    managed = '[[tool.index]]\nurl = "https://a.example"\nexplicit = true\n'
-
-    result = merge_toml_overlay(live, managed, array_table_identity={"tool.index": ("url",)})
-
-    assert tomlkit.parse(result.text).unwrap() == {
-        "tool": {
-            "a": {"x": 1},
-            "index": [
-                {"url": "https://a.example", "name": "a", "explicit": True},
-                {"url": "https://b.example"},
-            ],
-        },
-        "other": {"y": 2},
-    }
-
-
-def test_composed_overlays_merge_a_later_interleaved_table_into_an_earlier_table() -> None:
-    composed = compose_toml_overlays([("core", "[tool]\nw = 5\n"), ("work", INTERLEAVED_TOOL)])
-
-    assert tomlkit.parse(composed).unwrap() == {
-        "tool": {"w": 5, "a": {"x": 1}, "z": 3},
-        "other": {"y": 2},
-    }
-
-
-def test_composed_overlays_replace_part_of_an_interleaved_table_from_an_earlier_overlay() -> None:
-    composed = compose_toml_overlays(
-        [("core", NEW_INTERLEAVED_GROUP), ("work", "[tool.group]\nbranch = false\nkeep = 6\n")]
-    )
-
-    assert tomlkit.parse(composed).unwrap() == {
-        "tool": {"group": {"branch": False, "keep": 6}, "sep": {"y": 2}}
-    }
-
-
-def test_toml_overlay_adds_a_table_below_a_dotted_key_in_an_interleaved_table() -> None:
-    live = "[tool.config]\nfoo.x = 1\n\n[other]\ny = 2\n\n[tool]\nkeep = 1\n"
-
-    result = merge_toml_overlay(live, "[tool.config.foo.bar]\ny = 2\n")
-
-    assert tomllib.loads(result.text) == {
-        "tool": {"keep": 1, "config": {"foo": {"x": 1, "bar": {"y": 2}}}},
-        "other": {"y": 2},
-    }
-
-
-def test_toml_overlay_drops_a_fragment_comment_instead_of_moving_it_to_the_merged_table() -> None:
-    live = "[tool.a]  # about a\nx = 1\n\n[other]\ny = 2\n\n[tool]\nz = 3\n"
-
-    result = merge_toml_overlay(live, "[tool]\nz = 4\n")
-
-    assert result.text == "[tool]\nz = 4\n\n[tool.a]\nx = 1\n\n[other]\ny = 2\n"
+    with pytest.raises(ChezmoiModifyError, match=re.escape(message)):
+        merge_toml_overlay("", managed)
+    with pytest.raises(ChezmoiModifyError, match=re.escape(message)):
+        compose_toml_overlays([("core", managed)])
 
 
 def test_toml_overlay_appends_an_array_table_entry_after_a_live_file_without_a_final_newline() -> (
