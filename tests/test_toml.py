@@ -121,6 +121,42 @@ def test_toml_overlay_rejects_duplicate_managed_array_table_identity() -> None:
         merge_toml_overlay("", managed, array_table_identity={"index": ("url",)})
 
 
+@pytest.mark.parametrize(
+    "value", ['["https://a.example"]', '{ host = "a.example" }'], ids=["array", "inline-table"]
+)
+def test_toml_overlay_rejects_identity_value_that_is_an_array_or_table(value: str) -> None:
+    with pytest.raises(
+        ChezmoiModifyError, match="identity key url at index must be a single value"
+    ):
+        merge_toml_overlay(
+            "", f"[[index]]\nurl = {value}\n", array_table_identity={"index": ("url",)}
+        )
+
+
+def test_toml_overlay_rejects_nan_identity_value() -> None:
+    with pytest.raises(ChezmoiModifyError, match="identity key id at server must not be NaN"):
+        merge_toml_overlay("", "[[server]]\nid = nan\n", array_table_identity={"server": ("id",)})
+
+
+@pytest.mark.parametrize(
+    ("managed", "message"),
+    [
+        ('[[tool.index]]\nname = "no-url"\n', "at tool.index missing identity key: url"),
+        ("[tool]\nindex = false\n", "managed TOML path tool.index must be an array of tables"),
+        (
+            '[tool.options]\na = 1\n\n[other]\nb = 2\n\n[[tool.index]]\nname = "no-url"\n',
+            "at tool.index missing identity key: url",
+        ),
+    ],
+    ids=["missing-identity", "not-an-array-of-tables", "interleaved-tables"],
+)
+def test_toml_overlay_validates_identity_paths_inside_a_table_the_live_file_lacks(
+    managed: str, message: str
+) -> None:
+    with pytest.raises(ChezmoiModifyError, match=re.escape(message)):
+        merge_toml_overlay("", managed, array_table_identity={"tool.index": ("url",)})
+
+
 def test_toml_overlay_supports_dotted_array_table_identity_paths() -> None:
     live = dedent(
         """\
@@ -320,6 +356,7 @@ def test_composed_overlays_name_the_overlay_that_fails_to_parse() -> None:
         ),
         ('[[index]]\nname = "no-url"\n', "missing identity key: url"),
         ('[index]\nurl = "https://a.example"\n', "must be an array of tables"),
+        ('[[index]]\nurl = ["https://a.example"]\n', "must be a single value"),
     ],
 )
 def test_composed_overlays_reject_invalid_array_table_identities(
@@ -330,3 +367,74 @@ def test_composed_overlays_reject_invalid_array_table_identities(
             [("core", '[[index]]\nurl = "https://b.example"\n'), ("work", overlay)],
             array_table_identity={"index": ("url",)},
         )
+
+
+@pytest.mark.parametrize(
+    ("overlays", "message"),
+    [
+        (
+            [("core", '[[tool.index]]\nname = "no-url"\n')],
+            "at tool.index missing identity key: url",
+        ),
+        (
+            [("core", "[tool]\nindex = false\n"), ("work", '[[tool.index]]\nurl = "x"\n')],
+            "managed TOML path tool.index must be an array of tables",
+        ),
+        (
+            [
+                ("core", "[tool.options]\na = 1\n\n[other]\nb = 2\n\n[tool]\nindex = false\n"),
+                ("work", '[[tool.index]]\nurl = "x"\n'),
+            ],
+            "managed TOML path tool.index must be an array of tables",
+        ),
+    ],
+    ids=["missing-identity", "not-an-array-of-tables", "interleaved-tables"],
+)
+def test_composed_overlays_validate_identity_paths_inside_a_table_they_add(
+    overlays: list[tuple[str, str]], message: str
+) -> None:
+    with pytest.raises(ChezmoiModifyError, match=re.escape(message)):
+        compose_toml_overlays(overlays, array_table_identity={"tool.index": ("url",)})
+
+
+def test_toml_overlay_validates_identity_paths_inside_an_array_table_entry() -> None:
+    managed = '[[server]]\nid = 1\n\n[[server.route]]\npath = "/"\n'
+
+    with pytest.raises(
+        ChezmoiModifyError, match=re.escape("at server.route missing identity key: name")
+    ):
+        merge_toml_overlay(
+            "", managed, array_table_identity={"server": ("id",), "server.route": ("name",)}
+        )
+
+
+def test_composed_overlays_merge_array_table_entries_at_a_dotted_identity_path() -> None:
+    composed = compose_toml_overlays(
+        [
+            (
+                "core",
+                (
+                    '[[tool.index]]\nurl = "https://a.example"\nexplicit = false\n\n'
+                    '[[tool.index]]\nurl = "https://c.example"\n'
+                ),
+            ),
+            (
+                "work",
+                (
+                    '[[tool.index]]\nurl = "https://a.example"\nexplicit = true\n\n'
+                    '[[tool.index]]\nurl = "https://b.example"\n'
+                ),
+            ),
+        ],
+        array_table_identity={"tool.index": ("url",)},
+    )
+
+    assert tomlkit.parse(composed).unwrap() == {
+        "tool": {
+            "index": [
+                {"url": "https://a.example", "explicit": True},
+                {"url": "https://c.example"},
+                {"url": "https://b.example"},
+            ]
+        }
+    }
