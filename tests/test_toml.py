@@ -695,8 +695,9 @@ def test_toml_overlay_merges_dotted_key_tables_inside_an_identity_array_table_en
     ).text == (result.text)
 
 
-def test_toml_overlay_output_is_stable_after_an_array_table_followed_by_a_table() -> None:
-    managed = "z = 2\n[[a]]\nx = 3\n[b]\nx = 1\n"
+@pytest.mark.parametrize("value", ["3", "nan"], ids=["number", "nan"])
+def test_toml_overlay_output_is_stable_after_an_array_table_followed_by_a_table(value: str) -> None:
+    managed = f"z = 2\n[[a]]\nx = {value}\n[b]\nx = 1\n"
 
     first = merge_toml_overlay("", managed).text
 
@@ -715,6 +716,12 @@ def test_toml_overlay_output_is_stable_after_an_array_table_followed_by_a_table(
         ("[a]\nflag = false  # old\n", "[a]\nflag = true\n", "[a]\nflag = true  # old\n"),
         ("[a]\nn = 1  # old\n", "[a]\nn = 2\n", "[a]\nn = 2  # old\n"),
         ("[a]\nv = 1\n", "[a]\nv = true\n", "[a]\nv = true\n"),
+        ("x = -0.0\n", "x = 0.0\n", "x = 0.0\n"),
+        (
+            "t = 2000-01-01T00:00:00Z\n",
+            "t = 1999-12-31T19:00:00-05:00\n",
+            "t = 1999-12-31T19:00:00-05:00\n",
+        ),
     ],
     ids=[
         "unchanged-keeps-live-text",
@@ -722,6 +729,8 @@ def test_toml_overlay_output_is_stable_after_an_array_table_followed_by_a_table(
         "changed-bool-keeps-live-comment",
         "changed-int-keeps-live-comment",
         "changed-type",
+        "changed-float-sign",
+        "changed-datetime-offset",
     ],
 )
 def test_toml_overlay_keeps_unchanged_values_and_writes_changed_ones_with_managed_comments(
@@ -736,3 +745,23 @@ def test_composed_overlays_take_a_later_overlay_value_with_its_comment() -> None
     )
 
     assert composed == "enabled = true  # work\n"
+
+
+def test_toml_overlay_writes_a_managed_table_over_an_equal_live_inline_table() -> None:
+    # Keeping the inline form would make a later application replace the whole table, dropping
+    # keys added to it locally.
+    managed = "[pip]\nno-build = false\n"
+    first = tomlkit.parse(merge_toml_overlay("pip = {no-build = false}\n", managed).text)
+    first["pip"]["no-deps"] = True
+
+    result = merge_toml_overlay(tomlkit.dumps(first), managed)
+
+    assert tomllib.loads(result.text) == {"pip": {"no-build": False, "no-deps": True}}
+
+
+def test_composed_overlays_apply_each_overlay_in_order_even_when_a_value_is_unchanged() -> None:
+    composed = compose_toml_overlays(
+        [("core", "x = {a = 1}\n"), ("mid", "[x]\na = 1\n"), ("work", "[x]\nb = 2\n")]
+    )
+
+    assert tomllib.loads(composed) == {"x": {"a": 1, "b": 2}}
