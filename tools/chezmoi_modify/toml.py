@@ -398,7 +398,7 @@ def _write_value(table: _TomlTable, key: str, current: object, item: object) -> 
 
     Skipping an unchanged value keeps the live text, such as a hex integer or the blank lines
     around an array of tables, so applying an overlay again changes nothing. When tomlkit replaces
-    a value in place, it keeps the current comment if the managed item has none.
+    a scalar value in place, it keeps the current comment if the managed item has none.
     """
     if current is not None and _same_toml_value(current, item):
         return
@@ -424,13 +424,14 @@ def _canonical(value: object) -> object:
     if isinstance(value, list):
         return ("array", [_canonical(item) for item in value])
     plain = value.unwrap() if isinstance(value, Item) else value
-    # Python equality treats `-0.0` and `0.0` as equal and NaN as unequal to itself, and compares
-    # datetimes as instants regardless of offset; TOML keeps all of these apart. bool is a
-    # subclass of int, so the type name also separates TOML `1` from `true`.
+    # Python equality treats `-0.0` and `0.0` as equal and NaN as unequal to itself, compares
+    # datetimes as instants regardless of offset, and keeps only microseconds; TOML keeps all of
+    # these apart. bool is a subclass of int, so the type name also separates TOML `1` from `true`.
     if isinstance(plain, float):
-        return ("float", repr(plain))
+        return ("float", repr(plain), math.copysign(1.0, plain))
     if isinstance(plain, datetime | date | time):
-        return (type(plain).__name__, plain.isoformat())
+        text = value.as_string() if isinstance(value, Item) else plain.isoformat()
+        return (type(plain).__name__, text)
     return (type(plain).__name__, plain)
 
 

@@ -722,6 +722,8 @@ def test_toml_overlay_output_is_stable_after_an_array_table_followed_by_a_table(
             "t = 1999-12-31T19:00:00-05:00\n",
             "t = 1999-12-31T19:00:00-05:00\n",
         ),
+        ("t = 12:34:56.123456111\n", "t = 12:34:56.123456999\n", "t = 12:34:56.123456999\n"),
+        ("x = -nan\n", "x = nan\n", "x = nan\n"),
     ],
     ids=[
         "unchanged-keeps-live-text",
@@ -731,6 +733,8 @@ def test_toml_overlay_output_is_stable_after_an_array_table_followed_by_a_table(
         "changed-type",
         "changed-float-sign",
         "changed-datetime-offset",
+        "changed-sub-microsecond-time",
+        "changed-nan-sign",
     ],
 )
 def test_toml_overlay_keeps_unchanged_values_and_writes_changed_ones_with_managed_comments(
