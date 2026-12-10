@@ -160,7 +160,8 @@ def _validate_identity_paths(
             _validate_managed_identities(value, identity_config[key_path], key_path)
             for entry in value.body:
                 _validate_identity_paths(entry, path=key_path, identity_config=identity_config)
-        # Dotted keys such as `tool.index = 1` make tool an OutOfOrderTableProxy, not a Table.
+        # Several dotted keys under one table, such as `tool.other = 2` and `tool.index = 1`, make
+        # that table an OutOfOrderTableProxy, which can still hold an identity path.
         elif _is_mergeable_table(value) or isinstance(value, OutOfOrderTableProxy):
             _validate_identity_paths(value, path=key_path, identity_config=identity_config)
 
