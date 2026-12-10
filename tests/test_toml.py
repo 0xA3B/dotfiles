@@ -675,3 +675,21 @@ def test_composed_overlays_merge_tables_set_through_dotted_keys(
     overlays: list[tuple[str, str]], expected: dict[str, object]
 ) -> None:
     assert tomllib.loads(compose_toml_overlays(overlays)) == expected
+
+
+@pytest.mark.parametrize(
+    "live", ["", "[[items]]\nid = 1\nkeep = true\n"], ids=["new-entry", "matched-entry"]
+)
+def test_toml_overlay_merges_dotted_key_tables_inside_an_identity_array_table_entry(
+    live: str,
+) -> None:
+    managed = "[[items]]\nid = 1\na.b.c = 1\na.b.d = 2\na.e.x = 3\n"
+
+    result = merge_toml_overlay(live, managed, array_table_identity={"items": ("id",)})
+
+    entry = tomllib.loads(result.text)["items"][0]
+    assert entry["a"] == {"b": {"c": 1, "d": 2}, "e": {"x": 3}}
+    assert entry.get("keep", True) is True
+    assert merge_toml_overlay(
+        result.text, managed, array_table_identity={"items": ("id",)}
+    ).text == (result.text)
