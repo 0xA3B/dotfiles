@@ -144,8 +144,12 @@ def test_toml_overlay_rejects_nan_identity_value() -> None:
     [
         ('[[tool.index]]\nname = "no-url"\n', "at tool.index missing identity key: url"),
         ("[tool]\nindex = false\n", "managed TOML path tool.index must be an array of tables"),
+        (
+            "tool.other = 2\ntool.index = 1\n",
+            "managed TOML path tool.index must be an array of tables",
+        ),
     ],
-    ids=["missing-identity", "not-an-array-of-tables"],
+    ids=["missing-identity", "not-an-array-of-tables", "dotted-keys"],
 )
 def test_toml_overlay_validates_identity_paths_inside_a_table_the_live_file_lacks(
     managed: str, message: str
@@ -538,3 +542,20 @@ def test_composed_overlays_with_dotted_keys_merge_into_a_live_file() -> None:
 def test_toml_overlay_rejects_live_text_ending_in_a_bare_carriage_return() -> None:
     with pytest.raises(ChezmoiModifyError, match="live TOML could not be parsed"):
         merge_toml_overlay("x = 1\r", "y = 2\n")
+
+
+def test_toml_overlay_copies_an_array_table_without_identity_whole() -> None:
+    # Identity rules apply only below arrays that merge by identity, not arrays copied whole.
+    result = merge_toml_overlay(
+        "",
+        '[[server]]\n[[server.route]]\npath = "/"\n',
+        array_table_identity={"server.route": ("name",)},
+    )
+
+    assert tomllib.loads(result.text) == {"server": [{"route": [{"path": "/"}]}]}
+
+
+def test_toml_overlay_merges_nested_dotted_keys() -> None:
+    result = merge_toml_overlay("", "tool.a.x = 1\ntool.b = 2\ntool.a.y = 3\n")
+
+    assert tomllib.loads(result.text) == {"tool": {"a": {"x": 1, "y": 3}, "b": 2}}
