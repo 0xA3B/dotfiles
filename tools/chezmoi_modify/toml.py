@@ -9,7 +9,7 @@ from typing import TypeIs
 
 import tomlkit
 from tomlkit.container import Container, OutOfOrderTableProxy
-from tomlkit.exceptions import ParseError
+from tomlkit.exceptions import ParseError, TOMLKitError
 from tomlkit.items import AoT, Array, Table
 
 from chezmoi_modify.diagnostics import Diagnostic, MergeResult
@@ -29,7 +29,7 @@ def merge_toml_overlay(
 ) -> MergeResult:
     """Apply an authoritative TOML overlay to live TOML text."""
     live_doc = _parse_toml(live, "live")
-    managed_doc = _parse_toml(managed, "managed")
+    managed_doc = _parse_managed_toml(managed, "managed")
     identity_config = _normalize_identity_config(array_table_identity or {})
     _validate_managed_overlay(managed_doc, identity_config=identity_config)
     diagnostics: list[Diagnostic] = []
@@ -44,13 +44,19 @@ def merge_toml_overlay(
             ),
         )
 
-    _merge_table(
-        live_doc,
-        managed_doc,
-        path=(),
-        identity_config=identity_config,
-        diagnostics=diagnostics,
-    )
+    # The managed overlay was read in full above, so a tomlkit error here comes from reading or
+    # updating the live file.
+    try:
+        _merge_table(
+            live_doc,
+            managed_doc,
+            path=(),
+            identity_config=identity_config,
+            diagnostics=diagnostics,
+        )
+    except TOMLKitError as error:
+        msg = f"live TOML could not be merged: {error}"
+        raise ChezmoiModifyError(msg) from error
 
     return MergeResult(
         text=_ensure_one_trailing_newline(tomlkit.dumps(live_doc)),
@@ -76,7 +82,7 @@ def compose_toml_overlays(
     identity_config = _normalize_identity_config(array_table_identity or {})
     composed = tomlkit.document()
     for label, text in overlays:
-        overlay = _parse_toml(text, label)
+        overlay = _parse_managed_toml(text, label)
         _validate_managed_overlay(overlay, identity_config=identity_config)
         _compose_table(composed, overlay, path=(), identity_config=identity_config)
     return tomlkit.dumps(composed)
@@ -196,6 +202,21 @@ def _parse_toml(text: str, label: str) -> Container:
     except ParseError as error:
         msg = f"{label} TOML could not be parsed: {error}"
         raise ChezmoiModifyError(msg) from error
+
+
+def _parse_managed_toml(text: str, label: str) -> Container:
+    """Parse a managed overlay and read it in full, since a merge reads every part of it.
+
+    tomlkit parses some valid layouts but raises when it later reads them, such as an array
+    table entry that a later header extends after another table.
+    """
+    document = _parse_toml(text, label)
+    try:
+        document.unwrap()
+    except TOMLKitError as error:
+        msg = f"{label} TOML could not be read: {error}"
+        raise ChezmoiModifyError(msg) from error
+    return document
 
 
 def _normalize_identity_config(identity_config: _IdentityConfig) -> _IdentityPathConfig:
