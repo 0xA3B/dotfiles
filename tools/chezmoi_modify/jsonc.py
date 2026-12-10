@@ -101,12 +101,15 @@ def _merge_object(
         live[key] = deepcopy(managed_value)
 
 
-def _same_string_set(live_value: Any, managed_value: Any) -> bool:
+def _same_string_set(live_value: object, managed_value: object) -> bool:
+    if not isinstance(live_value, list) or not isinstance(managed_value, list):
+        return False
+    live_strings = [item for item in live_value if isinstance(item, str)]
+    managed_strings = [item for item in managed_value if isinstance(item, str)]
     return (
-        isinstance(live_value, list)
-        and isinstance(managed_value, list)
-        and all(isinstance(item, str) for item in live_value + managed_value)
-        and sorted(live_value) == sorted(managed_value)
+        len(live_strings) == len(live_value)
+        and len(managed_strings) == len(managed_value)
+        and sorted(live_strings) == sorted(managed_strings)
     )
 
 

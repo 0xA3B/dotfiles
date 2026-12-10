@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
                     f"tmx: {result.stderr.strip() or 'could not create session'}", file=sys.stderr
                 )
                 return result.returncode
-        command = "switch-client" if os.environ.get("TMUX") else "attach-session"
+        command = "switch-client" if os.environ.get("TMUX", "") else "attach-session"
         os.execvp("tmux", ["tmux", command, "-t", target])  # noqa: S606, S607
     except FileNotFoundError:
         print("tmx: tmux was not found on PATH", file=sys.stderr)

@@ -47,7 +47,7 @@ def _run_opsvc(
         "HOMEBREW_PREFIX": str(homebrew_prefix),
         "OP_LOG": str(op_log),
     }
-    if extra_env:
+    if extra_env is not None:
         env.update(extra_env)
     return subprocess.run(  # noqa: S603
         [str(opsvc), *args],

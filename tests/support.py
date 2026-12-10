@@ -31,6 +31,6 @@ def skip_unless_ci(reason: str) -> NoReturn:
     CI installs every tool the suite drives, so a missing one there is a setup defect that would
     otherwise hide a whole group of tests behind a skip.
     """
-    if os.environ.get("CI"):
+    if os.environ.get("CI", ""):
         pytest.fail(reason)
     pytest.skip(reason)

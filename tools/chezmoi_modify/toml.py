@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
-from typing import Any
+from typing import TypeIs
 
 import tomlkit
+from tomlkit.container import Container
+from tomlkit.exceptions import ParseError
 from tomlkit.items import AoT, Array, Table
 
 from chezmoi_modify.diagnostics import Diagnostic, MergeResult
@@ -14,6 +16,8 @@ from chezmoi_modify.exceptions import ChezmoiModifyError
 
 type _IdentityConfig = Mapping[str, tuple[str, ...]]
 type _IdentityPathConfig = dict[tuple[str, ...], tuple[str, ...]]
+# A TOML document or one of its standard tables, the containers that overlays merge into.
+type _TomlTable = Container | Table
 
 
 def merge_toml_overlay(
@@ -76,8 +80,8 @@ def compose_toml_overlays(
 
 
 def _compose_table(
-    base: Any,
-    overlay: Any,
+    base: _TomlTable,
+    overlay: _TomlTable,
     *,
     path: tuple[str, ...],
     identity_config: _IdentityPathConfig,
@@ -94,7 +98,7 @@ def _compose_table(
             if base_value is None:
                 base[key] = deepcopy(value)
                 continue
-            for entry in value:
+            for entry in value.body:
                 identity = _entry_identity(entry, identity_fields, key_path)
                 match = next(
                     (
@@ -108,7 +112,7 @@ def _compose_table(
                     base_value.append(deepcopy(entry))
                 else:
                     _compose_table(match, entry, path=key_path, identity_config=identity_config)
-        elif _is_mergeable_table(base_value, value):
+        elif _is_mergeable_table(base_value) and _is_mergeable_table(value):
             _compose_table(base_value, value, path=key_path, identity_config=identity_config)
         elif isinstance(base_value, Array) and isinstance(value, Array):
             for item in value:
@@ -118,10 +122,10 @@ def _compose_table(
             base[key] = deepcopy(value)
 
 
-def _parse_toml(text: str, label: str) -> Any:
+def _parse_toml(text: str, label: str) -> Container:
     try:
         return tomlkit.parse(text)
-    except tomlkit.exceptions.ParseError as error:
+    except ParseError as error:
         msg = f"{label} TOML could not be parsed: {error}"
         raise ChezmoiModifyError(msg) from error
 
@@ -133,8 +137,8 @@ def _normalize_identity_config(identity_config: _IdentityConfig) -> _IdentityPat
 
 
 def _merge_table(
-    live_table: Any,
-    managed_table: Any,
+    live_table: _TomlTable,
+    managed_table: _TomlTable,
     *,
     path: tuple[str, ...],
     identity_config: _IdentityPathConfig,
@@ -155,7 +159,7 @@ def _merge_table(
             continue
 
         live_value = live_table.get(key)
-        if _is_mergeable_table(live_value, managed_value):
+        if _is_mergeable_table(live_value) and _is_mergeable_table(managed_value):
             _merge_table(
                 live_value,
                 managed_value,
@@ -169,9 +173,9 @@ def _merge_table(
 
 
 def _merge_array_table(
-    live_table: Any,
+    live_table: _TomlTable,
     key: str,
-    managed_value: Any,
+    managed_value: object,
     *,
     identity_fields: tuple[str, ...],
     identity_path: tuple[str, ...],
@@ -191,11 +195,11 @@ def _merge_array_table(
         msg = f"live TOML path {'.'.join(identity_path)} must be an array of tables"
         raise ChezmoiModifyError(msg)
 
-    for managed_entry in managed_value:
+    for managed_entry in managed_value.body:
         identity = _entry_identity(managed_entry, identity_fields, identity_path)
         first_match: Table | None = None
         duplicate_indexes: list[int] = []
-        for index, live_entry in enumerate(live_value):
+        for index, live_entry in enumerate(live_value.body):
             if _entry_matches_identity(live_entry, identity_fields, identity):
                 if first_match is None:
                     first_match = live_entry
@@ -233,8 +237,8 @@ def _validate_managed_identities(
     identity_fields: tuple[str, ...],
     identity_path: tuple[str, ...],
 ) -> None:
-    seen_identities: set[tuple[Any, ...]] = set()
-    for managed_entry in managed_entries:
+    seen_identities: set[tuple[object, ...]] = set()
+    for managed_entry in managed_entries.body:
         identity = _entry_identity(managed_entry, identity_fields, identity_path)
         if identity in seen_identities:
             msg = (
@@ -249,8 +253,8 @@ def _entry_identity(
     entry: Table,
     identity_fields: tuple[str, ...],
     identity_path: tuple[str, ...],
-) -> tuple[Any, ...]:
-    values: list[Any] = []
+) -> tuple[object, ...]:
+    values: list[object] = []
     for field in identity_fields:
         if field not in entry:
             msg = (
@@ -265,7 +269,7 @@ def _entry_identity(
 def _entry_matches_identity(
     entry: Table,
     identity_fields: tuple[str, ...],
-    identity: tuple[Any, ...],
+    identity: tuple[object, ...],
 ) -> bool:
     return all(
         field in entry and entry[field] == identity[index]
@@ -273,13 +277,8 @@ def _entry_matches_identity(
     )
 
 
-def _is_mergeable_table(live_value: Any, managed_value: Any) -> bool:
-    return (
-        isinstance(live_value, Table)
-        and isinstance(managed_value, Table)
-        and not isinstance(live_value, AoT)
-        and not isinstance(managed_value, AoT)
-    )
+def _is_mergeable_table(value: object) -> TypeIs[Table]:
+    return isinstance(value, Table) and not isinstance(value, AoT)
 
 
 def _ensure_one_trailing_newline(text: str) -> str:

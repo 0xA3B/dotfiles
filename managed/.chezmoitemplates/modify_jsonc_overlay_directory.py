@@ -36,7 +36,7 @@ from chezmoi_modify.source import read_overlay_directory
 
 def main() -> None:
     """Merge the composed overlays into the live target read from standard input."""
-    modify_script = os.environ.get("CHEZMOI_SOURCE_FILE")
+    modify_script = os.environ.get("CHEZMOI_SOURCE_FILE", "")
     if not modify_script:
         sys.exit("modify_jsonc_overlay_directory: CHEZMOI_SOURCE_FILE is not set")
     managed = compose_jsonc_overlays(read_overlay_directory(modify_script))
