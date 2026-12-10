@@ -631,9 +631,30 @@ def test_toml_overlay_merges_tables_set_through_dotted_keys(
 
 
 def test_toml_overlay_keeps_values_and_comments_of_a_dotted_live_table() -> None:
-    result = merge_toml_overlay("pip.a = 0x1  # hex\npip.b = 2\n", "[pip]\nc = 3\n")
+    result = merge_toml_overlay(
+        "pip.a = 0x1  # hex\npip.b = false  # intentional\n", "[pip]\nc = 3\n"
+    )
 
-    assert result.text == "[pip]\na = 0x1  # hex\nb = 2\nc = 3\n"
+    assert result.text == "[pip]\na = 0x1  # hex\nb = false  # intentional\nc = 3\n"
+
+
+@pytest.mark.parametrize(
+    ("managed", "expected"),
+    [
+        ("a.b.c = 1\n", {"a": {"b": {"c": 1}}}),
+        ("[a]\nb.c = 1\n", {"a": {"b": {"c": 1}}}),
+        ("a.b.c = 1\na.b.d = 2\na.e.x = 3\n", {"a": {"b": {"c": 1, "d": 2}, "e": {"x": 3}}}),
+    ],
+    ids=["dotted-root", "dotted-in-table", "nested-dotted-branches"],
+)
+def test_toml_overlay_adds_dotted_key_tables_the_live_file_lacks(
+    managed: str, expected: dict[str, object]
+) -> None:
+    result = merge_toml_overlay("", managed)
+
+    assert tomllib.loads(result.text) == expected
+    assert merge_toml_overlay(result.text, managed).text == result.text
+    assert tomllib.loads(compose_toml_overlays([("core", managed)])) == expected
 
 
 @pytest.mark.parametrize(
