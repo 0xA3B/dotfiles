@@ -438,3 +438,41 @@ def test_composed_overlays_merge_array_table_entries_at_a_dotted_identity_path()
             ]
         }
     }
+
+
+# tomlkit parses a table whose declarations interleave with other tables as an
+# OutOfOrderTableProxy rather than a Table.
+INTERLEAVED_TOOL = "[tool.a]\nx = 1\n\n[other]\ny = 2\n\n[tool]\nz = 3\n"
+
+
+@pytest.mark.parametrize(
+    ("live", "managed", "expected"),
+    [
+        (
+            "[tool]\nkeep = true\n",
+            INTERLEAVED_TOOL,
+            {"tool": {"keep": True, "a": {"x": 1}, "z": 3}, "other": {"y": 2}},
+        ),
+        (
+            INTERLEAVED_TOOL,
+            "[tool]\nz = 4\n",
+            {"tool": {"a": {"x": 1}, "z": 4}, "other": {"y": 2}},
+        ),
+    ],
+    ids=["interleaved-managed", "interleaved-live"],
+)
+def test_toml_overlay_merges_interleaved_tables_into_live_tables(
+    live: str, managed: str, expected: dict[str, object]
+) -> None:
+    result = merge_toml_overlay(live, managed)
+
+    assert tomlkit.parse(result.text).unwrap() == expected
+
+
+def test_composed_overlays_merge_a_later_interleaved_table_into_an_earlier_table() -> None:
+    composed = compose_toml_overlays([("core", "[tool]\nw = 5\n"), ("work", INTERLEAVED_TOOL)])
+
+    assert tomlkit.parse(composed).unwrap() == {
+        "tool": {"w": 5, "a": {"x": 1}, "z": 3},
+        "other": {"y": 2},
+    }

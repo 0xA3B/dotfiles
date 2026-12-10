@@ -18,7 +18,9 @@ from chezmoi_modify.exceptions import ChezmoiModifyError
 type _IdentityConfig = Mapping[str, tuple[str, ...]]
 type _IdentityPathConfig = dict[tuple[str, ...], tuple[str, ...]]
 # A TOML document or one of its standard tables, the containers that overlays merge into.
-type _TomlTable = Container | Table
+# tomlkit returns a standard table whose declarations interleave with other tables as an
+# OutOfOrderTableProxy, which is not a Table.
+type _TomlTable = Container | Table | OutOfOrderTableProxy
 
 
 def merge_toml_overlay(
@@ -125,7 +127,7 @@ def _compose_table(
 
 
 def _validate_identity_paths(
-    table: _TomlTable | OutOfOrderTableProxy,
+    table: _TomlTable,
     *,
     path: tuple[str, ...],
     identity_config: _IdentityPathConfig,
@@ -143,9 +145,7 @@ def _validate_identity_paths(
             _validate_managed_identities(value, identity_config[key_path], key_path)
             for entry in value.body:
                 _validate_identity_paths(entry, path=key_path, identity_config=identity_config)
-        # tomlkit returns a table whose declarations are interleaved with other tables as an
-        # OutOfOrderTableProxy, which is not a Table.
-        elif _is_mergeable_table(value) or isinstance(value, OutOfOrderTableProxy):
+        elif _is_mergeable_table(value):
             _validate_identity_paths(value, path=key_path, identity_config=identity_config)
 
 
@@ -319,8 +319,8 @@ def _entry_matches_identity(
     )
 
 
-def _is_mergeable_table(value: object) -> TypeIs[Table]:
-    return isinstance(value, Table) and not isinstance(value, AoT)
+def _is_mergeable_table(value: object) -> TypeIs[Table | OutOfOrderTableProxy]:
+    return isinstance(value, Table | OutOfOrderTableProxy)
 
 
 def _ensure_one_trailing_newline(text: str) -> str:
