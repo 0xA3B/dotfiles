@@ -18,7 +18,7 @@ github_user=0xA3B
 brew=/opt/homebrew/bin/brew
 source_dir="${HOME}/.local/share/chezmoi"
 # Keep this version within requires-python of the repository's modify scripts.
-python_version=3.14
+python_version=3.15
 
 log() {
   printf '==> %s\n' "$*"

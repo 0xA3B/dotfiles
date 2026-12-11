@@ -1,6 +1,6 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.14,<3.15"
+# requires-python = ">=3.15,<3.16"
 # ///
 """Apply the primary chezmoi source and every secondary source.
 
@@ -52,13 +52,13 @@ against a source that has one, at its root or in the directory that .chezmoiroot
 names, including right after cloning it.
 """
 
-import json
 import os
 import re
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+lazy import json
+lazy import subprocess
 
 USAGE = """\
 usage: dotfiles {init|update|apply|diff|status} [-n|--dry-run] [-v|--verbose] [--force]

@@ -3,7 +3,7 @@ name = "dotfiles"
 version = "0.0.0"
 description = "chezmoi modify helper lib"
 readme = "README.md"
-requires-python = ">=3.14,<3.15"
+requires-python = ">=3.15,<3.16"
 classifiers = ["Private :: Do Not Upload"]
 dependencies = ["tomlkit<0.16"]
 
@@ -27,7 +27,7 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 cache-dir = ".cache/ruff"
-target-version = "py314"
+target-version = "py315"
 unsafe-fixes = false
 extend-exclude = [".venv/", ".cache/", ".local/", "node_modules/"]
 # Python executables and modify scripts are not matched by the default *.py include. Ruff's file
@@ -71,6 +71,7 @@ select = [
     "SIM",    # flake8-simplify - simplify code structure
     "SLF",    # flake8-self - private member access detection
     "T10",    # flake8-debugger - detect committed debugger and breakpoint calls
+    "TID",    # flake8-tidy-imports - tidy relative, banned, and lazy imports
     "TRY",    # tryceratops - exception handling best practices
     "UP",     # pyupgrade - modernize Python code (f-strings, type hints)
     "W",      # pycodestyle warnings - PEP 8 warning codes
@@ -96,13 +97,17 @@ ignore = [
     "E402",                # Allow CHEZMOI_SOURCE_DIR-based helper bootstrap before helper imports
 ]
 "tests/**/*" = [
-    "D100",                # Allow behavior-focused test modules without docstrings
-    "D103",                # Allow descriptive test names instead of function docstrings
     "S101",                # Allow asserts in test suite while enforcing elsewhere
     "S105",                # Allow hardcoded passwords in tests (test fixtures)
     "S106",                # Allow hardcoded password function arguments in tests
     "S107",                # Allow hardcoded passwords in function defaults (test helpers)
     "SLF001",              # Allow private member access in tests
+]
+"tests/**/test_*.py" = [
+    "D100",                # Allow behavior-focused test modules without docstrings
+    "D101",                # Allow test classes and local test doubles without docstrings
+    "D102",                # Allow descriptive test method names instead of docstrings
+    "D103",                # Allow descriptive test names instead of function docstrings
 ]
 "tools/**/*" = [
     "PT",                  # Disable pytest rules for src files

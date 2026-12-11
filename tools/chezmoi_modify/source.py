@@ -1,11 +1,9 @@
 """Safe source-repository file reads for modify scripts."""
 
-from __future__ import annotations
-
-import json
 import os
-import subprocess
 from pathlib import Path
+lazy import json
+lazy import subprocess
 
 from chezmoi_modify.exceptions import ChezmoiModifyError
 

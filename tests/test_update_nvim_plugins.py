@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import textwrap
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -18,7 +19,7 @@ import pytest
 _MANAGED = Path(__file__).resolve().parent.parent / "managed"
 _SHIM = _MANAGED / "dot_local" / "bin" / "executable_update-nvim-plugins"
 _PACK_PLUGIN = _MANAGED / "dot_config" / "nvim" / "plugin" / "pack.lua"
-_GIT_ENVIRONMENT = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+_GIT_ENVIRONMENT = frozendict({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
 _SOURCE_PATH_STUB = 'if [ "$1" = source-path ]; then echo /source/lockfile; fi\n'
 
 
@@ -54,7 +55,7 @@ def stub(bin_dir: Path, name: str, *, body: str = "") -> None:
 
 
 def run_shim(
-    bin_dir: Path, tmp_path: Path, environment: dict[str, str], *arguments: str
+    bin_dir: Path, tmp_path: Path, environment: Mapping[str, str], *arguments: str
 ) -> tuple[subprocess.CompletedProcess[str], list[list[str]]]:
     """Run the shim and return its result with the steps it ran.
 
@@ -68,7 +69,7 @@ def run_shim(
         check=False,
         capture_output=True,
         cwd=tmp_path,
-        env={"PATH": str(bin_dir), "UPDATE_LOG": str(log)} | environment,
+        env={"PATH": str(bin_dir), "UPDATE_LOG": str(log), **environment},
         text=True,
     )
     steps: list[list[str]] = []

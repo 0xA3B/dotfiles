@@ -2,11 +2,9 @@
 # vim: set filetype=python :
 #
 # /// script
-# requires-python = ">=3.14,<3.15"
+# requires-python = ">=3.15,<3.16"
 # dependencies = ["tomlkit<0.16"]
 # ///
-
-from __future__ import annotations
 
 import os
 import sys
@@ -28,7 +26,7 @@ from chezmoi_modify.source import read_overlay_directory
 from chezmoi_modify.toml import compose_toml_overlays, merge_toml_overlay
 
 # uv identifies an index by its URL, so overlays and the live file match entries by it.
-ARRAY_TABLE_IDENTITY = {"index": ("url",)}
+ARRAY_TABLE_IDENTITY = frozendict({"index": ("url",)})
 
 
 def main() -> None:

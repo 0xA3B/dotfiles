@@ -18,8 +18,8 @@ def load_script(name: str) -> ModuleType:
     loader = importlib.machinery.SourceFileLoader(
         name.replace("-", "_"), str(BIN_DIR / f"executable_{name}")
     )
-    spec = importlib.util.spec_from_loader(loader.name, loader)
-    assert spec is not None
+    spec = importlib.machinery.ModuleSpec(loader.name, loader, origin=loader.path)
+    spec.has_location = True
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
     return module
