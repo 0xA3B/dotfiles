@@ -1,6 +1,6 @@
 #!/usr/bin/env -S uv run --quiet --script
 # /// script
-# requires-python = ">=3.14,<3.15"
+# requires-python = ">=3.15,<3.16"
 # ///
 """Compose a JSONC target's overlay directory from every source and apply it.
 
@@ -11,8 +11,6 @@ delimiters. The script's overlay directory holds the managed overlays:
 primary source and in each active secondary source. Design:
 docs/adr/0002-primary-source-composes-overlay-directories.md.
 """
-
-from __future__ import annotations
 
 import os
 import sys

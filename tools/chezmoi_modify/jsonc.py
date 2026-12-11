@@ -4,17 +4,13 @@ JSONC comments and trailing commas are accepted as input. Changes emit canonical
 JSON, while semantic no-ops preserve the original live text.
 """
 
-from __future__ import annotations
-
 import json
 from copy import deepcopy
-from typing import TYPE_CHECKING, Any
+from typing import Any
+lazy from collections.abc import Sequence
 
 from chezmoi_modify.diagnostics import MergeResult
 from chezmoi_modify.exceptions import ChezmoiModifyError
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
 
 
 def merge_jsonc_overlay(

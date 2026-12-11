@@ -1,7 +1,5 @@
 """Merge helpers for simple line-oriented key/value files."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from chezmoi_modify.diagnostics import Diagnostic, MergeResult

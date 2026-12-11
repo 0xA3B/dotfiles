@@ -1,7 +1,5 @@
 """Diagnostic result types returned by merge helpers."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import Literal
 

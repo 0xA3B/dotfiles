@@ -1,12 +1,10 @@
 """Merge helpers for TOML managed overlays."""
 
-from __future__ import annotations
-
 import math
-from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from datetime import date, datetime, time
-from typing import TypeIs
+lazy from collections.abc import Mapping, Sequence
+lazy from typing import TypeIs
 
 import tomlkit
 from tomlkit.container import Container, OutOfOrderTableProxy
@@ -460,10 +458,9 @@ def _standardize_dotted_table(parent: _TomlTable, key: str, value: object) -> ob
     if not _is_set_through_dotted_keys(parent, key):
         return value
     entries = [
-        entry
+        *fragment.value.body
         for fragment_key, fragment in _body(parent)
         if fragment_key and fragment_key.key == key and isinstance(fragment, Table)
-        for entry in fragment.value.body
     ]
     parent[key] = _standard_table(entries)
     return parent.get(key)
