@@ -46,7 +46,6 @@ extend-select = [
 
 # Global ignores for overly strict/opinionated rules
 ignore = [
-    "TRY002",  # Disallow raise Exception (prefer custom exceptions) - too restrictive for tests
     "TRY003",  # Require exception messages as class attributes (too restrictive)
     "TRY300",  # Consider else block after try-except (stylistic preference)
 ]
@@ -58,6 +57,7 @@ ignore = [
     "S106",                  # Allow hardcoded password function arguments in tests
     "S107",                  # Allow hardcoded passwords in function defaults (test helpers)
     "SLF001",                # Allow private member access in tests
+    "TRY002",                # Allow raise Exception (non-custom exceptions) in tests
 ]
 "**/tests/**/test_*.py" = [
     "D100",                  # Allow behavior-focused test modules without docstrings
