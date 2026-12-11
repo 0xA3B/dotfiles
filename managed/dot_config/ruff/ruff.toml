@@ -23,6 +23,7 @@ select = [
     "PERF",   # Perflint - performance anti-patterns
     "PT",     # flake8-pytest-style - pytest best practices
     "PTH",    # flake8-use-pathlib - prefer pathlib over os.path
+    "PYI",    # flake8-pyi - type annotation best practices
     "Q",      # flake8-quotes - enforce quote consistency
     "RET",    # flake8-return - simplify return statements
     "RUF",    # Ruff-specific rules - additional checks and performance
@@ -30,6 +31,7 @@ select = [
     "SIM",    # flake8-simplify - simplify code structure
     "SLF",    # flake8-self - private member access detection
     "T10",    # flake8-debugger - detect committed debugger and breakpoint calls
+    "TID",    # flake8-tidy-imports - tidy relative, banned, and lazy imports
     "TRY",    # tryceratops - exception handling best practices
     "UP",     # pyupgrade - modernize Python code (f-strings, type hints)
     "W",      # pycodestyle warnings - PEP 8 warning codes
@@ -50,12 +52,18 @@ ignore = [
 ]
 
 [lint.per-file-ignores]
-"tests/**/*" = [
-    "S101",       # Allow asserts in test suite while enforcing elsewhere
-    "S105",       # Allow hardcoded passwords in tests (test fixtures)
-    "S106",       # Allow hardcoded password function arguments in tests
-    "S107",       # Allow hardcoded passwords in function defaults (test helpers)
-    "SLF001",     # Allow private member access in tests
+"**/tests/**/*" = [
+    "S101",                  # Allow asserts in test suite while enforcing elsewhere
+    "S105",                  # Allow hardcoded passwords in tests (test fixtures)
+    "S106",                  # Allow hardcoded password function arguments in tests
+    "S107",                  # Allow hardcoded passwords in function defaults (test helpers)
+    "SLF001",                # Allow private member access in tests
+]
+"**/tests/**/test_*.py" = [
+    "D100",                  # Allow behavior-focused test modules without docstrings
+    "D101",                  # Allow test classes and local test doubles without docstrings
+    "D102",                  # Allow descriptive test method names instead of docstrings
+    "D103",                  # Allow descriptive test names instead of function docstrings
 ]
 
 [lint.flake8-quotes]
