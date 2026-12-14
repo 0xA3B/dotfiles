@@ -1,0 +1,79 @@
+#!/bin/sh
+# A failed install leaves the Primary source files applied. chezmoi retries on the next apply,
+# and dotfiles skips Secondary sources until the Primary source succeeds.
+set -eu
+
+# Retry a skipped install when the CLI becomes available.
+# Claude on PATH: {{ if lookPath "claude" }}yes{{ else }}no{{ end }}
+if ! command -v claude >/dev/null 2>&1; then
+  echo "claude not found; skipping Claude plugin install" >&2
+  exit 0
+fi
+
+# Only the personal account enables these plugins. Explicitly setting the default directory
+# would move Claude's global config from ~/.claude.json to ~/.claude/.claude.json.
+# {{ if .work_machine }}
+export CLAUDE_CONFIG_DIR="${HOME}/.claude-personal"
+# {{ else }}
+unset CLAUDE_CONFIG_DIR
+# {{ end }}
+
+# {{ $dir := ternary "~/.claude-personal" "~/.claude" .work_machine }}
+# {{ $data := merge (dict "claudeDir" $dir "statusLineLabel" "") . }}
+# {{ $core := includeTemplate "claude/settings/core.jsonc" $data | fromJsonc }}
+# {{ $personal := includeTemplate "claude/settings/personal.jsonc" . | fromJsonc }}
+# {{ $settings := mergeOverwrite $core $personal }}
+# Plugin settings hash: {{ pick $settings "extraKnownMarketplaces" "enabledPlugins" | toJson | sha256sum }}
+
+# A user-scoped marketplace add overwrites the managed autoUpdate setting. Put its redundant
+# declaration in a temporary project instead. The marketplace cache still belongs to the account.
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/claude-plugins.XXXXXXXX")
+cd "${scratch}"
+scratch=${PWD}
+trap 'rm -rf "${scratch}"' EXIT
+
+known=$(claude plugin marketplace list --json)
+while read -r name source repo; do
+  if [ "${source}" != github ] || [ -z "${repo}" ]; then
+    echo "Unsupported Claude marketplace source for ${name}: ${source}" >&2
+    exit 1
+  fi
+  registered=$(printf '%s\n' "${known}" | jq -r --arg name "${name}" \
+    '.[] | select(.name == $name) | .repo // "unknown"')
+  case ${registered} in
+    "") claude plugin marketplace add --scope local "${repo}" </dev/null ;;
+    "${repo}") claude plugin marketplace update "${name}" </dev/null ;;
+    *)
+      echo "Claude marketplace ${name} already registered from a different source (expected ${repo})" >&2
+      echo "Review the personal account's registration with claude plugin marketplace list before retrying" >&2
+      exit 1
+      ;;
+  esac
+done <<'MARKETPLACES'
+{{ range $name, $market := get $settings "extraKnownMarketplaces" | default dict -}}
+{{ $name }} {{ $market.source.source }} {{ get $market.source "repo" }}
+{{ end -}}
+MARKETPLACES
+
+set --
+while IFS= read -r plugin; do
+  claude plugin install "${plugin}" </dev/null
+  set -- "$@" "${plugin}"
+done <<'PLUGINS'
+{{ range $id, $enabled := get $settings "enabledPlugins" | default dict -}}
+{{ if eq $enabled true -}}
+{{ $id }}
+{{ end -}}
+{{ end -}}
+PLUGINS
+
+# Claude can record a successful install even when the plugin cache is missing.
+installed=$(claude plugin list --json)
+for plugin; do
+  path=$(printf '%s\n' "${installed}" | jq -r --arg id "${plugin}" \
+    '.[] | select(.id == $id and .scope == "user") | .installPath // empty')
+  if [ ! -d "${path}" ]; then
+    echo "Missing Claude plugin install directory for ${plugin}: ${path:-no path recorded}" >&2
+    exit 1
+  fi
+done
