@@ -190,6 +190,72 @@
     }
   ],
   "vim.normalModeKeyBindingsNonRecursive": [
+    // Cycle tabs within the active group. Leave Insert-mode completion alone.
+    {
+      "before": ["<C-p>"],
+      "commands": ["workbench.action.previousEditorInGroup"]
+    },
+    {
+      "before": ["[", "b"],
+      "commands": ["workbench.action.previousEditorInGroup"]
+    },
+    {
+      "before": ["<C-n>"],
+      "commands": ["workbench.action.nextEditorInGroup"]
+    },
+    {
+      "before": ["]", "b"],
+      "commands": ["workbench.action.nextEditorInGroup"]
+    },
+    // Reopen the picker each time so the two most recent tabs trade places.
+    {
+      "before": ["<leader>", "b", "b"],
+      "commands": [
+        "workbench.action.quickOpenPreviousRecentlyUsedEditorInGroup",
+        "workbench.action.acceptSelectedQuickOpenItem"
+      ]
+    },
+    // Stay in the editor grid at the edges. Both forms of each direction work.
+    {
+      "before": ["<C-w>", "h"],
+      "commands": ["workbench.action.focusLeftGroupWithoutWrap"]
+    },
+    {
+      "before": ["<C-w>", "<C-h>"],
+      "commands": ["workbench.action.focusLeftGroupWithoutWrap"]
+    },
+    {
+      "before": ["<C-w>", "j"],
+      "commands": ["workbench.action.focusBelowGroupWithoutWrap"]
+    },
+    {
+      "before": ["<C-w>", "<C-j>"],
+      "commands": ["workbench.action.focusBelowGroupWithoutWrap"]
+    },
+    {
+      "before": ["<C-w>", "k"],
+      "commands": ["workbench.action.focusAboveGroupWithoutWrap"]
+    },
+    {
+      "before": ["<C-w>", "<C-k>"],
+      "commands": ["workbench.action.focusAboveGroupWithoutWrap"]
+    },
+    {
+      "before": ["<C-w>", "l"],
+      "commands": ["workbench.action.focusRightGroupWithoutWrap"]
+    },
+    {
+      "before": ["<C-w>", "<C-l>"],
+      "commands": ["workbench.action.focusRightGroupWithoutWrap"]
+    },
+    {
+      "before": ["<C-w>", "v"],
+      "commands": ["workbench.action.splitEditorRight"]
+    },
+    {
+      "before": ["<C-w>", "s"],
+      "commands": ["workbench.action.splitEditorDown"]
+    },
     {
       "before": ["<leader>", "n"],
       "commands": [":nohl"]

@@ -38,39 +38,44 @@ unbind C-b
 set -g prefix C-Space
 bind C-Space send-prefix
 
-# split panes using | and -
+# Repeat focus and window moves after one prefix. Stop at the edge of the layout.
+set -g repeat-time 500
+bind -r h if-shell -F '#{!=:#{pane_at_left},1}' 'select-pane -L'
+bind -r j if-shell -F '#{!=:#{pane_at_bottom},1}' 'select-pane -D'
+bind -r k if-shell -F '#{!=:#{pane_at_top},1}' 'select-pane -U'
+bind -r l if-shell -F '#{!=:#{pane_at_right},1}' 'select-pane -R'
+bind -r p previous-window
+bind -r n next-window
+bind b last-window
+bind S choose-tree -Zs
+
+# tmux makes these repeatable by default. Require a fresh prefix so the shell
+# receives arrows and Delete immediately after a pane or window move.
+bind Up select-pane -U
+bind Down select-pane -D
+bind Left select-pane -L
+bind Right select-pane -R
+bind C-Up resize-pane -U
+bind C-Down resize-pane -D
+bind C-Left resize-pane -L
+bind C-Right resize-pane -R
+bind M-Up resize-pane -U 5
+bind M-Down resize-pane -D 5
+bind M-Left resize-pane -L 5
+bind M-Right resize-pane -R 5
+bind S-Up refresh-client -U 10
+bind S-Down refresh-client -D 10
+bind S-Left refresh-client -L 10
+bind S-Right refresh-client -R 10
+bind DC refresh-client -c
+
+# Split to the right or below. Keep the existing | and - shortcuts.
 unbind '"'
 unbind %
+bind v split-window -h
+bind s split-window -v
 bind | split-window -h
 bind - split-window -v
-
-# switch windows using prefix C-p and C-n
-bind C-p previous-window
-bind C-n next-window
-
-# switch panes using Alt arrow without prefix
-unbind M-h
-unbind M-j
-unbind M-k
-unbind M-l
-unbind M-Left
-unbind M-Right
-unbind M-Up
-unbind M-Down
-bind -n M-h select-pane -L \; resize-pane -L -x "60%"
-bind -n M-Left select-pane -L \; resize-pane -L -x "60%"
-bind -n M-l select-pane -R \; resize-pane -R -x "60%"
-bind -n M-Right select-pane -R \; resize-pane -R -x "60%"
-bind -n M-k select-pane -U \; resize-pane -U -y "70%"
-bind -n M-Up select-pane -U \; resize-pane -U -y "70%"
-bind -n M-j select-pane -D \; resize-pane -D -y "70%"
-bind -n M-Down select-pane -D \; resize-pane -D -y "70%"
-
-# pass through keys to vim
-unbind M-TAB
-unbind M-C-TAB
-bind -n M-TAB if-shell "$is_vim" "send-keys M-TAB" "next-window"
-bind -n M-C-TAB if-shell "$is_vim" "send-keys M-C-TAB" "previous-window"
 
 # Start windows and panes at 1, not 0
 set -g base-index 1
