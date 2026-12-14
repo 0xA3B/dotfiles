@@ -1,5 +1,8 @@
 # Vim-style keybindings across apps
 
+Bookmark the [navigation cheat sheet](keybindings.html) for offline use or print it in landscape.
+From the default checkout on a Mac, run `open ~/.local/share/chezmoi/docs/keybindings.html`.
+
 **Navigation trial.** In Neovim inside Rex, `Ctrl+W Ctrl+L` focuses the editor split to the right.
 `Ctrl+Cmd+L` focuses the Rex pane to the right. If a remote host runs tmux, `Ctrl+Space l` focuses
 the tmux pane to the right. Each stays inside its own layout, stops at the edge and leaves pane

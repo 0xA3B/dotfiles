@@ -3,6 +3,9 @@
 This is my set of personal dotfiles managed with [chezmoi](https://www.chezmoi.io/). Feel free to
 explore them for inspiration.
 
+See the [navigation cheat sheet](docs/keybindings.html) and [keybinding guide](docs/keybindings.md)
+for Vim, Neovim, VS Code, Rex and tmux.
+
 ## Set Up a New Mac
 
 On a new Apple silicon Mac, run the bootstrap script in Terminal:

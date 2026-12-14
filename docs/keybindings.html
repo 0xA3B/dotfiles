@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Navigation keys · Vim, Rex and tmux</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: var(--foreground, #cdd6f4);
+        --sub: color-mix(in srgb, var(--ink) 40%, var(--muted-foreground, #bac2de));
+        --line: var(--border, #45475a);
+        --surface: var(--card, #242438);
+        --vim: var(--chart-1, #a6e3a1);
+        --rex: var(--chart-2, #89b4fa);
+        --tmux: var(--chart-3, #f5c2e7);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        font: 15px/1.45 var(--font-sans, system-ui, sans-serif);
+      }
+      main {
+        width: min(100%, 1020px);
+        margin: auto;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      dl,
+      dd {
+        margin: 0;
+      }
+      h1 {
+        font-size: 1.8em;
+        letter-spacing: -0.04em;
+      }
+      h2 {
+        font-size: 1.25em;
+        letter-spacing: -0.02em;
+      }
+      h3 {
+        font-size: 1em;
+      }
+      p,
+      dt {
+        color: var(--sub);
+      }
+      kbd {
+        font: 600 0.97em var(--font-mono, "Fira Code", Menlo, monospace);
+        color: color-mix(in srgb, var(--tone, var(--ink)) 74%, var(--ink));
+        white-space: nowrap;
+      }
+      header,
+      footer,
+      .pair,
+      .rail,
+      .scope {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .rail {
+        margin: 16px 0;
+        padding: 16px 0;
+        border-block: 1px solid var(--line);
+        gap: 16px;
+      }
+      .pair {
+        flex: 1;
+        gap: 14px;
+        flex-wrap: nowrap;
+      }
+      .pair:first-child {
+        flex: 2;
+      }
+      .pair div {
+        flex: 1;
+        text-align: center;
+        color: var(--sub);
+        font-size: 0.9em;
+      }
+      .pair kbd {
+        display: flex;
+        align-items: center;
+        justify-content: space-evenly;
+        max-width: 92px;
+        margin: 0 auto 5px;
+        padding: 6px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-bottom-width: 3px;
+        border-radius: 8px;
+        font-size: 1.35em;
+      }
+      .pair span {
+        color: var(--sub);
+        font: 500 1.15em/1 system-ui;
+      }
+      .pair i {
+        display: inline-block;
+        width: 20px;
+        height: 16px;
+        border: 1px solid var(--sub);
+        border-radius: 3px;
+        background: linear-gradient(90deg, transparent 48%, var(--sub) 48%);
+      }
+      .pair i.below {
+        background: linear-gradient(transparent 48%, var(--sub) 48%);
+      }
+      .scopes {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+      section {
+        background: var(--surface);
+        border-radius: var(--radius, 12px);
+        padding: 16px;
+        border-top: 3px solid var(--tone);
+      }
+      .editor {
+        --tone: var(--vim);
+      }
+      .rex {
+        --tone: var(--rex);
+      }
+      .tmux {
+        --tone: var(--tmux);
+      }
+      .scope p {
+        font-size: 0.87em;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 10px 6px;
+        align-items: baseline;
+      }
+      dd {
+        display: flex;
+        justify-content: flex-end;
+        min-width: 0;
+      }
+      dl,
+      section > p {
+        margin-top: 12px;
+      }
+      section > p {
+        font-size: 0.93em;
+        border-top: 1px solid var(--line);
+        padding-top: 12px;
+      }
+      aside {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 22px;
+        margin: 20px 0;
+      }
+      aside p {
+        margin-top: 4px;
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        padding-top: 12px;
+        font-size: 0.9em;
+      }
+      @media (max-width: 930px) {
+        body {
+          font-size: 13px;
+        }
+        .scopes,
+        .pair,
+        .rail {
+          gap: 8px;
+        }
+        .scope {
+          gap: 4px;
+        }
+        .pair kbd {
+          padding: 5px 2px;
+        }
+      }
+      @media (min-width: 706px) and (max-width: 930px) {
+        dd kbd {
+          font-size: 0.9em;
+        }
+      }
+      @media (max-width: 705px) {
+        .scopes,
+        aside {
+          grid-template-columns: 1fr;
+        }
+        .pair:first-child {
+          flex-basis: 100%;
+        }
+        aside {
+          gap: 12px;
+        }
+        body {
+          font-size: 15px;
+        }
+      }
+      @media screen and (min-width: 1050px) {
+        main {
+          margin: 36px auto;
+        }
+      }
+      @media print {
+        :root {
+          color-scheme: light;
+          --ink: #171725;
+          --sub: #35354a;
+          --line: #b6b6c8;
+          --surface: white;
+          --vim: #116745;
+          --rex: #184fa0;
+          --tmux: #842061;
+        }
+        body {
+          font-size: 10pt;
+        }
+        section {
+          border: 1px solid var(--line);
+          border-top: 3px solid var(--tone);
+        }
+        .pair i {
+          print-color-adjust: exact;
+        }
+      }
+      @page {
+        size: landscape;
+        margin: 10mm;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Navigation keys</h1>
+        <p>
+          <kbd>+</kbd> Hold together &nbsp; <kbd>→</kbd> Release, then tap &nbsp;
+          <kbd>/</kbd> Choose one
+        </p>
+      </header>
+      <div class="rail">
+        <div class="pair">
+          <div>
+            <kbd>h <span>←</span></kbd
+            >Left
+          </div>
+          <div>
+            <kbd>j <span>↓</span></kbd
+            >Down
+          </div>
+          <div>
+            <kbd>k <span>↑</span></kbd
+            >Up
+          </div>
+          <div>
+            <kbd>l <span>→</span></kbd
+            >Right
+          </div>
+        </div>
+        <div class="pair">
+          <div>
+            <kbd>v <i></i></kbd>Split right
+          </div>
+          <div>
+            <kbd>s <i class="below"></i></kbd>Split below
+          </div>
+        </div>
+        <div class="pair">
+          <div>
+            <kbd>p <span>‹</span></kbd
+            >Previous
+          </div>
+          <div>
+            <kbd>n <span>›</span></kbd
+            >Next
+          </div>
+        </div>
+      </div>
+      <div class="scopes">
+        <section class="editor">
+          <div class="scope">
+            <h2>Editor</h2>
+            <p>Normal mode</p>
+          </div>
+          <dl>
+            <dt>Focus</dt>
+            <dd><kbd>Ctrl+w → h/j/k/l</kbd></dd>
+            <dt>Split</dt>
+            <dd><kbd>Ctrl+w → v/s</kbd></dd>
+            <dt>Files</dt>
+            <dd><kbd>Ctrl+p/n</kbd></dd>
+            <dt>Alternate</dt>
+            <dd><kbd>Space b b</kbd></dd>
+            <dt>Pick file</dt>
+            <dd><kbd>Space Space</kbd></dd>
+            <dt>History</dt>
+            <dd><kbd>Ctrl+o/i</kbd></dd>
+          </dl>
+          <p>
+            Hold Ctrl and tap <kbd>w l w l</kbd> to move right twice. Release Ctrl for
+            <kbd>v/s</kbd>.
+          </p>
+        </section>
+        <section class="rex">
+          <div class="scope">
+            <h2>Rex</h2>
+            <p>Mac</p>
+          </div>
+          <dl>
+            <dt>Focus</dt>
+            <dd><kbd>Ctrl+Cmd+h/j/k/l</kbd></dd>
+            <dt>Split</dt>
+            <dd><kbd>Ctrl+Cmd+v/s</kbd></dd>
+            <dt>Tabs</dt>
+            <dd><kbd>Ctrl+Cmd+p/n</kbd></dd>
+            <dt>Panes</dt>
+            <dd><kbd>Cmd+[ / ]</kbd></dd>
+            <dt>Sessions</dt>
+            <dd><kbd>Cmd+k</kbd></dd>
+            <dt>Zoom</dt>
+            <dd><kbd>Cmd+Shift+Enter</kbd></dd>
+          </dl>
+          <p>
+            Hold Ctrl and Cmd to move or split. <kbd>Cmd+Enter</kbd> is disabled during the trial.
+          </p>
+        </section>
+        <section class="tmux">
+          <div class="scope">
+            <h2>tmux</h2>
+            <p>Prefix first</p>
+          </div>
+          <dl>
+            <dt>Focus</dt>
+            <dd><kbd>Ctrl+Space → h/j/k/l</kbd></dd>
+            <dt>Split</dt>
+            <dd><kbd>Ctrl+Space → v/s</kbd></dd>
+            <dt>Windows</dt>
+            <dd><kbd>Ctrl+Space → p/n</kbd></dd>
+            <dt>Last window</dt>
+            <dd><kbd>Ctrl+Space → b</kbd></dd>
+            <dt>Pick window</dt>
+            <dd><kbd>Ctrl+Space → w</kbd></dd>
+            <dt>Zoom</dt>
+            <dd><kbd>Ctrl+Space → z</kbd></dd>
+          </dl>
+          <p>
+            Repeat <kbd>h j k l</kbd> or <kbd>p n</kbd> within 500 ms. After a pause, start with the
+            prefix again.
+          </p>
+        </section>
+      </div>
+      <aside>
+        <div>
+          <h3>Compare two files</h3>
+          <p>
+            In Vim or Neovim, jump back three with <kbd>3[b</kbd> or ahead three with
+            <kbd>3]b</kbd>. Tap <kbd>Space b b</kbd> to switch back and forth.
+          </p>
+        </div>
+        <div>
+          <h3>Compare two VS Code tabs</h3>
+          <p>
+            Pick the second file directly. A counted jump can leave an intermediate tab as the
+            alternate. <kbd>Space b b</kbd> stays in the group.
+          </p>
+        </div>
+      </aside>
+      <footer>
+        <h3><kbd>Cmd+Shift+[ / ]</kbd></h3>
+        <p>Rex or Ghostty tabs · VS Code editors · T3 Code threads or focused terminals</p>
+      </footer>
+    </main>
+  </body>
+</html>
