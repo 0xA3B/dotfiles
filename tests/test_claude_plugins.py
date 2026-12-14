@@ -21,6 +21,8 @@ def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (source / SETTINGS).mkdir(parents=True)
     shutil.copy(REPO / "managed" / SCRIPT, source)
     (tmp_path / "chezmoi.toml").write_text("[data]\nwork_machine = false\n")
+    (tmp_path / "tmp").mkdir()
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "unrelated"))
     return tmp_path
@@ -34,7 +36,7 @@ def home(machine: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         '{"extraKnownMarketplaces":{"demo":{"source":{"source":"github","repo":"test/demo"}}}}'
     )
     (source / SETTINGS / "personal.jsonc").write_text(
-        '// Personal only\n{"enabledPlugins":{"a@demo":true,"b@demo":false}}'
+        '// Personal only\n{"model":"opus","enabledPlugins":{"a@demo":true,"b@demo":false}}'
     )
     tools = machine / "bin"
     tools.mkdir()
@@ -76,20 +78,23 @@ set -eu
 case "$*" in
   'plugin marketplace list --json')
     if test -f "$HOME/registered"; then
-      echo '[{"name":"demo","source":"github","repo":"test/demo"}]'
+      cat "$HOME/registered"
     else
       echo '[]'
     fi ;;
   'plugin marketplace add '*|'plugin marketplace update '*)
+    printf '%s\n' "$CLAUDE_CONFIG_DIR" "$PWD" > "$HOME/registration"
     echo "$*" >> "$HOME/commands"
-    touch "$HOME/registered" ;;
+    echo '[{"name":"demo","source":"github","repo":"test/demo"}]' > "$HOME/registered" ;;
   'plugin install '*)
     echo "$CLAUDE_CONFIG_DIR $*" >> "$HOME/commands"
+    test ! -f "$HOME/install-error" || exit 1
+    echo "$3" >> "$HOME/installed"
     test -f "$HOME/missing" || mkdir -p "$CLAUDE_CONFIG_DIR/cache/$3" ;;
   'plugin list --json')
-    jq -n --arg dir "$CLAUDE_CONFIG_DIR/cache" \
-      '[{id:"a@demo",scope:"user",installPath:($dir + "/a@demo")},
-        {id:"b@demo",scope:"user",installPath:($dir + "/b@demo")}]' ;;
+    jq -Rn --arg dir "$CLAUDE_CONFIG_DIR/cache" \
+      '[[inputs] | unique[] | {id:.,scope:"user",installPath:($dir + "/" + .)}]
+       + [{id:"a@demo",scope:"project",installPath:"/"}]' < "$HOME/installed" ;;
   *) exit 2 ;;
 esac
 """)
@@ -109,15 +114,31 @@ def test_installs_only_enabled_plugins_for_the_personal_account(
     result = chezmoi(home)
     assert result.returncode == 0, result.stderr
     register, install = claude.read_text().splitlines()
-    assert register.startswith("plugin marketplace add ")
-    assert "test/demo" in register.split()
+    assert register == "plugin marketplace add --scope local test/demo"
+    config, scratch = (home / "registration").read_text().splitlines()
+    assert config == str(home / account)
+    assert Path(scratch).parent == home / "tmp"
+    assert not Path(scratch).exists()
     assert install == f"{home / account} plugin install a@demo"
+
+
+def test_renders_the_managed_settings_without_a_live_claude_account(
+    home: Path, claude: Path
+) -> None:
+    shutil.copytree(REPO / "managed" / SETTINGS, home / "source" / SETTINGS, dirs_exist_ok=True)
+    result = chezmoi(home)
+    assert result.returncode == 0, result.stderr
+    assert "plugin install " in claude.read_text()
 
 
 def test_skips_when_claude_is_missing(home: Path) -> None:
     result = chezmoi(home)
     assert result.returncode == 0, result.stderr
     assert "claude not found" in result.stderr
+    # A successful skip consumes the run_onchange hash, like the mise install script.
+    diff = chezmoi(home, "diff")
+    assert diff.returncode == 0, diff.stderr
+    assert "70-claude-plugins.sh" not in diff.stdout
 
 
 def test_refreshes_registered_marketplace_only_when_plugin_inputs_change(
@@ -127,9 +148,16 @@ def test_refreshes_registered_marketplace_only_when_plugin_inputs_change(
     assert result.returncode == 0, result.stderr
     claude.write_text("")
     personal = home / "source" / SETTINGS / "personal.jsonc"
-    personal.write_text(personal.read_text().replace("Personal only", "Edited comment"))
+    personal.write_text(personal.read_text().replace("opus", "sonnet"))
     assert chezmoi(home).returncode == 0
     assert not claude.read_text()
+
+    # A marketplace setting changes the hash even when its name and repo stay the same.
+    core = home / "source" / SETTINGS / "core.jsonc"
+    core.write_text(core.read_text().replace('"demo":{', '"demo":{"autoUpdate":true,'))
+    assert chezmoi(home).returncode == 0
+    assert "plugin marketplace update demo" in claude.read_text()
+    claude.write_text("")
 
     personal.write_text(personal.read_text().replace("false", "true"))
     result = chezmoi(home)
@@ -141,33 +169,56 @@ def test_refreshes_registered_marketplace_only_when_plugin_inputs_change(
     ]
 
 
-def test_retries_when_a_successful_install_leaves_the_cache_missing(
-    home: Path, claude: Path
+@pytest.mark.parametrize("cache_state", ["missing", "file"])
+def test_retries_when_a_successful_install_leaves_no_cache_directory(
+    home: Path, claude: Path, cache_state: str
 ) -> None:
     # "Fail if the install path of an enabled plugin is still missing after the install."
     missing = home / "missing"
     missing.touch()
+    path = home / ".claude/cache/a@demo"
+    if cache_state == "file":
+        path.parent.mkdir(parents=True)
+        path.touch()
     result = chezmoi(home)
     assert result.returncode != 0
     assert "a@demo" in result.stderr
 
     missing.unlink()
+    path.unlink(missing_ok=True)
     result = chezmoi(home)
     assert result.returncode == 0, result.stderr
-    assert (home / ".claude/cache/a@demo").is_dir()
+    assert path.is_dir()
     assert "plugin marketplace update demo" in claude.read_text()
 
 
-def test_refuses_a_different_repository_registered_under_the_same_name(
-    home: Path, claude: Path
+@pytest.mark.parametrize(
+    ("source", "registered"),
+    [
+        ("github", {"repo": "other/demo"}),
+        ("github", {"source": "directory"}),
+        ("git", {"repo": "test/demo"}),
+    ],
+    ids=["different-repository", "no-repository", "unsupported-source"],
+)
+def test_refuses_an_unexpected_marketplace_source(
+    home: Path, claude: Path, source: str, registered: dict[str, str]
 ) -> None:
-    (home / "registered").touch()
+    (home / "registered").write_text(json.dumps([{"name": "demo", **registered}]))
     core = home / "source" / SETTINGS / "core.jsonc"
-    core.write_text(core.read_text().replace("test/demo", "other/demo"))
+    core.write_text(core.read_text().replace("github", source))
     result = chezmoi(home)
     assert result.returncode != 0
     assert "demo" in result.stderr
     assert not claude.exists()
+
+
+@pytest.mark.usefixtures("claude")
+def test_failed_install_fails_apply_even_with_a_previous_install(home: Path) -> None:
+    assert chezmoi(home).returncode == 0
+    (home / "install-error").touch()
+    (home / "state").rename(home / "old-state")
+    assert chezmoi(home).returncode != 0
 
 
 @pytest.mark.skipif(
@@ -193,10 +244,22 @@ def test_real_claude_repairs_an_empty_cache_and_keeps_marketplace_updates_enable
         assert result.returncode == 0, result.stderr
         settings = json.loads((machine / ".claude/settings.json").read_text())
         assert settings["extraKnownMarketplaces"]["0xa3b-marketplace"]["autoUpdate"]
+        listing = subprocess.run(
+            ["claude", "plugin", "list", "--json"],  # noqa: S607
+            cwd=machine,
+            env={**os.environ, "CLAUDE_CONFIG_DIR": str(machine / ".claude")},
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        paths = {
+            item["id"]: Path(item["installPath"])
+            for item in json.loads(listing.stdout)
+            if item["scope"] == "user" and item.get("installPath")
+        }
         for plugin, enabled in settings["enabledPlugins"].items():
             if enabled:
-                name, marketplace = plugin.split("@")
-                assert list((cache / marketplace / name).rglob("SKILL.md")), plugin
+                assert any(paths[plugin].iterdir()), plugin
         # Claude may normalize unrelated settings on first install. A second apply must
         # reconcile them without triggering another install.
         diff = chezmoi(machine, "diff")
