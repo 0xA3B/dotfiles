@@ -9,6 +9,16 @@ let g:maplocalleader = "\<Space>"
 " Leave insert mode without reaching for <Esc>.
 inoremap jj <Esc>
 
+" Jump once so the alternate buffer is the starting file, even with a count.
+" Neovim already provides the counted bracket mappings.
+if !has('nvim-0.11')
+  nnoremap <silent> [b :<C-U>execute 'bprevious' v:count1<CR>
+  nnoremap <silent> ]b :<C-U>execute 'bnext' v:count1<CR>
+endif
+nmap <C-p> [b
+nmap <C-n> ]b
+nnoremap <Leader>bb <C-^>
+
 " Clear search highlighting.
 nnoremap <silent> <Leader>n :nohlsearch<CR>
 
