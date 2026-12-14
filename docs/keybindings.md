@@ -81,6 +81,18 @@ On Mac, chezmoi installs
 Shortcuts recorded in the app take precedence over Lua. Check those first if a key behaves
 differently.
 
+### Set up Rex on a new Mac
+
+The [Brewfile](../managed/dot_config/homebrew/Brewfile.tmpl) installs Rex, Ghostty and Fira Code
+Nerd Font on both Macs. In dark mode, open the Rex command palette and run **Set Up Catppuccin Mocha
+and Fira Code** once. It imports Ghostty's Catppuccin Mocha theme and sets FiraCode Nerd Font Mono
+at 13 pt with font smoothing off. Skip this step if the Mac already has that setup.
+
+Rex stores the imported palette, its local ID and the font in the Mac app's `com.superlogical.rex`
+preferences. The [Lua action](https://www.superlogical.com/rex/docs/customize/actions) asks the app
+to set them. Reloading the configuration leaves later changes in
+[Rex Settings](https://www.superlogical.com/rex/docs/reference/mac-settings) alone.
+
 ## Which file opens?
 
 Suppose the file list reads A, B, C. You visit C and return to A.

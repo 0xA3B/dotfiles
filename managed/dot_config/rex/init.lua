@@ -13,3 +13,20 @@ rex.bind("ctrl+cmd+s", "pane.split.down")
 rex.bind("cmd+enter", function()
   return true
 end)
+
+-- Import once from the command palette. Rex assigns each imported theme a local ID.
+rex.action({
+  name = "setup_mocha",
+  title = "Set Up Catppuccin Mocha and Fira Code",
+  run = function()
+    rex.client.queue("client.theme.import", {
+      path = "/Applications/Ghostty.app/Contents/Resources/ghostty/themes/Catppuccin Mocha",
+    })
+    rex.client.queue(
+      "client.setting.terminal.typography.font",
+      { value = "FiraCode Nerd Font Mono" }
+    )
+    rex.client.queue("client.setting.terminal.typography.size", { value = 13 })
+    rex.client.queue("client.setting.terminal.advanced_fonts.smoothing", { value = false })
+  end,
+})
