@@ -1,13 +1,22 @@
 #!/bin/sh
+# A failed install leaves the Primary source files applied. chezmoi retries on the next apply,
+# and dotfiles skips Secondary sources until the Primary source succeeds.
 set -eu
 
+# Retry a skipped install when the CLI becomes available.
+# Claude on PATH: {{ if lookPath "claude" }}yes{{ else }}no{{ end }}
 if ! command -v claude >/dev/null 2>&1; then
   echo "claude not found; skipping Claude plugin install" >&2
   exit 0
 fi
 
-# Only the personal account enables these plugins. On work machines ~/.claude belongs to work.
-export CLAUDE_CONFIG_DIR="${HOME}/.claude{{ if .work_machine }}-personal{{ end }}"
+# Only the personal account enables these plugins. Explicitly setting the default directory
+# would move Claude's global config from ~/.claude.json to ~/.claude/.claude.json.
+# {{ if .work_machine }}
+export CLAUDE_CONFIG_DIR="${HOME}/.claude-personal"
+# {{ else }}
+unset CLAUDE_CONFIG_DIR
+# {{ end }}
 
 # {{ $dir := ternary "~/.claude-personal" "~/.claude" .work_machine }}
 # {{ $data := merge (dict "claudeDir" $dir "statusLineLabel" "") . }}
@@ -32,10 +41,11 @@ while read -r name source repo; do
   registered=$(printf '%s\n' "${known}" | jq -r --arg name "${name}" \
     '.[] | select(.name == $name) | .repo // "unknown"')
   case ${registered} in
-    "") claude plugin marketplace add --scope local "${repo}" ;;
-    "${repo}") claude plugin marketplace update "${name}" ;;
+    "") claude plugin marketplace add --scope local "${repo}" </dev/null ;;
+    "${repo}") claude plugin marketplace update "${name}" </dev/null ;;
     *)
-      echo "Claude marketplace ${name} already registered from a different source" >&2
+      echo "Claude marketplace ${name} already registered from a different source (expected ${repo})" >&2
+      echo "Review the personal account's registration with claude plugin marketplace list before retrying" >&2
       exit 1
       ;;
   esac
@@ -47,7 +57,7 @@ MARKETPLACES
 
 set --
 while IFS= read -r plugin; do
-  claude plugin install "${plugin}"
+  claude plugin install "${plugin}" </dev/null
   set -- "$@" "${plugin}"
 done <<'PLUGINS'
 {{ range $id, $enabled := get $settings "enabledPlugins" | default dict -}}

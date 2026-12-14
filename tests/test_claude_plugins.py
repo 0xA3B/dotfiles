@@ -75,6 +75,7 @@ def claude(home: Path) -> Path:
     script = home / "bin/claude"
     script.write_text(r"""#!/bin/sh
 set -eu
+config=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 case "$*" in
   'plugin marketplace list --json')
     if test -f "$HOME/registered"; then
@@ -83,16 +84,18 @@ case "$*" in
       echo '[]'
     fi ;;
   'plugin marketplace add '*|'plugin marketplace update '*)
-    printf '%s\n' "$CLAUDE_CONFIG_DIR" "$PWD" > "$HOME/registration"
+    cat >/dev/null
+    printf '%s\n' "${CLAUDE_CONFIG_DIR-unset}" "$PWD" > "$HOME/registration"
     echo "$*" >> "$HOME/commands"
     echo '[{"name":"demo","source":"github","repo":"test/demo"}]' > "$HOME/registered" ;;
   'plugin install '*)
-    echo "$CLAUDE_CONFIG_DIR $*" >> "$HOME/commands"
+    cat >/dev/null
+    echo "$config $*" >> "$HOME/commands"
     test ! -f "$HOME/install-error" || exit 1
     echo "$3" >> "$HOME/installed"
-    test -f "$HOME/missing" || mkdir -p "$CLAUDE_CONFIG_DIR/cache/$3" ;;
+    test -f "$HOME/missing" || mkdir -p "$config/cache/$3" ;;
   'plugin list --json')
-    jq -Rn --arg dir "$CLAUDE_CONFIG_DIR/cache" \
+    jq -Rn --arg dir "$config/cache" \
       '[[inputs] | unique[] | {id:.,scope:"user",installPath:($dir + "/" + .)}]
        + [{id:"a@demo",scope:"project",installPath:"/"}]' < "$HOME/installed" ;;
   *) exit 2 ;;
@@ -116,7 +119,7 @@ def test_installs_only_enabled_plugins_for_the_personal_account(
     register, install = claude.read_text().splitlines()
     assert register == "plugin marketplace add --scope local test/demo"
     config, scratch = (home / "registration").read_text().splitlines()
-    assert config == str(home / account)
+    assert config == ("unset" if account == ".claude" else str(home / account))
     assert Path(scratch).parent == home / "tmp"
     assert not Path(scratch).exists()
     assert install == f"{home / account} plugin install a@demo"
@@ -131,14 +134,17 @@ def test_renders_the_managed_settings_without_a_live_claude_account(
     assert "plugin install " in claude.read_text()
 
 
-def test_skips_when_claude_is_missing(home: Path) -> None:
+def test_skips_until_claude_is_available(home: Path, claude: Path) -> None:
+    executable = home / "bin/claude"
+    executable.chmod(0o644)
     result = chezmoi(home)
     assert result.returncode == 0, result.stderr
     assert "claude not found" in result.stderr
-    # A successful skip consumes the run_onchange hash, like the mise install script.
-    diff = chezmoi(home, "diff")
-    assert diff.returncode == 0, diff.stderr
-    assert "70-claude-plugins.sh" not in diff.stdout
+    assert not claude.exists()
+    executable.chmod(0o755)
+    result = chezmoi(home)
+    assert result.returncode == 0, result.stderr
+    assert "plugin install a@demo" in claude.read_text()
 
 
 def test_refreshes_registered_marketplace_only_when_plugin_inputs_change(
@@ -226,10 +232,12 @@ def test_failed_install_fails_apply_even_with_a_previous_install(home: Path) -> 
     reason="set TEST_CLAUDE_PLUGINS=1 to download the configured plugins with Claude Code",
 )
 def test_real_claude_repairs_an_empty_cache_and_keeps_marketplace_updates_enabled(
-    machine: Path,
+    machine: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Exercise the actual marketplace and CLI in a disposable account."""
     source = machine / "source"
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR")
+    (machine / ".claude.json").write_text("{}\n")
     (machine / "tools").symlink_to(REPO / "tools")
     for directory in (".chezmoitemplates", "private_dot_claude"):
         shutil.copytree(REPO / "managed" / directory, source / directory, dirs_exist_ok=True)
@@ -244,10 +252,10 @@ def test_real_claude_repairs_an_empty_cache_and_keeps_marketplace_updates_enable
         assert result.returncode == 0, result.stderr
         settings = json.loads((machine / ".claude/settings.json").read_text())
         assert settings["extraKnownMarketplaces"]["0xa3b-marketplace"]["autoUpdate"]
+        assert not (machine / ".claude/.claude.json").exists()
         listing = subprocess.run(
             ["claude", "plugin", "list", "--json"],  # noqa: S607
             cwd=machine,
-            env={**os.environ, "CLAUDE_CONFIG_DIR": str(machine / ".claude")},
             check=True,
             capture_output=True,
             text=True,
