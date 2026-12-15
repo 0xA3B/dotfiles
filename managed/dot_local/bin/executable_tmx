@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Create, attach to, or switch to the tmux session for a directory.
+"""Open a directory's session in Rex or tmux.
 
 Lives on PATH so fish, zsh, and other callers share one implementation. Uses
 Python's standard library for path normalization and session-name encoding.
-Requires tmux on PATH and a terminal when attaching from outside tmux.
+Inside Rex, tmx uses the rex CLI and requires Remote Control to switch sessions.
+If several Rex apps are connected, set REX_CLIENT to the desired client ID or label.
+An active tmux client takes precedence even inside Rex.
 
 Usage:
 
@@ -15,7 +17,15 @@ Paths must name existing directories. Relative paths, home-directory prefixes,
 and symlinks resolve to a canonical absolute path. Each directory has its own
 session; tmx does not search for a Git root.
 
-Session names start with "tmx" followed by the full canonical path. Percent
+Rex sessions use the folder name, with a number for duplicates. tmx remembers
+the sessions it creates under $XDG_STATE_HOME/tmx (default ~/.local/state/tmx).
+Renaming a session or changing a pane's directory preserves the association.
+If selection fails, retrying uses the session already created.
+If creation times out, check `rex ls` before retrying. The server may have
+created a session without returning its ID.
+
+In other terminals, tmx requires tmux on PATH and a terminal to attach.
+tmux session names start with "tmx" followed by the full canonical path. Percent
 encoding preserves distinct names while escaping spaces, Unicode, percent signs,
 and tmux's special characters. For example, /tmp/a.b becomes tmx/tmp/a%2Eb,
 while /tmp/a%2Eb becomes tmx/tmp/a%252Eb. Slashes remain readable.
@@ -30,11 +40,100 @@ directory gives it a new session name; tmx does not rename or remove old session
 """
 
 import argparse
+import fcntl
+import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, cast
 from urllib.parse import quote_from_bytes
+from uuid import UUID
+
+
+def rex_json(*args: str) -> dict[str, Any]:
+    """Query the running Rex server and leave CLI diagnostics on stderr."""
+    result = subprocess.run(  # noqa: S603
+        ["rex", "--autostart=false", *args, "--json"],  # noqa: S607
+        stdout=subprocess.PIPE,
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def rex_label(directory: Path, taken: set[str]) -> str:
+    """Fit a unique folder label into Rex's 128-character limit."""
+    base = directory.name or "root"
+    if base.startswith("-"):
+        base = "./" + base
+    label = base[:128]
+    number = 2
+    while label in taken:
+        suffix = f" ({number})"
+        label = base[: 128 - len(suffix)] + suffix
+        number += 1
+    return label
+
+
+def read_rex_index(index: Path) -> dict[str, str]:
+    """Preserve damaged mappings so callers can recover their session associations."""
+    try:
+        ids = json.loads(index.read_text()) if index.exists() else {}
+    except ValueError as error:
+        raise ValueError(f"invalid Rex session index: {index}") from error
+    if not isinstance(ids, dict) or not all(isinstance(sid, str) for sid in ids.values()):
+        raise TypeError(f"invalid Rex session index: {index}")
+    return cast("dict[str, str]", ids)
+
+
+def create_rex_session(index: Path, ids: dict[str, str], path: str, label: str) -> str:
+    """Record a new session before switching. Leave it running if saving fails."""
+    pending = index.with_suffix(".tmp")
+    created = None
+    try:
+        # Open the pending index first so a read-only directory prevents creation.
+        with pending.open("w") as output:
+            created = rex_json("new", label, "-c", path)["session_id"]
+            if not isinstance(created, str):
+                raise TypeError("rex new returned an invalid session ID")
+            ids[path] = created
+            json.dump(ids, output)
+        pending.replace(index)
+    except OSError as error:
+        if created is None:
+            raise
+        raise OSError(f"created {created} but could not save {index}: {error}") from error
+    return created
+
+
+def open_rex(directory: Path) -> int:
+    """Select the directory's session in the connected Rex app."""
+    here = rex_json("whoami")
+    if here.get("block_id") != os.environ["REX_BLOCK"]:
+        print("tmx: REX_BLOCK does not identify a live Rex pane", file=sys.stderr)
+        return 1
+    host = UUID(here["host_id"])
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "tmx"
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    index = state / f"rex-{host}.json"
+    # Lock a stable file because replacing the index changes its inode.
+    with index.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        ids = read_rex_index(index)
+        path = str(directory)
+        target = ids.get(path)
+        if target == here["session_id"]:
+            return 0
+        client = rex_json("client", "inspect")["client"]["client_id"]
+        live = {s["session_id"]: s["label"] for s in rex_json("ls")["sessions"] or []}
+        if target not in live:
+            label = rex_label(directory, set(live.values()))
+            ids = {key: sid for key, sid in ids.items() if sid in live}
+            target = create_rex_session(index, ids, path, label)
+    return subprocess.run(  # noqa: S603
+        ["rex", "--autostart=false", "-C", client, "do", "session.select", f"session_id={target}"],  # noqa: S607
+        check=False,
+    ).returncode
 
 
 def session_exists(target: str) -> bool:
@@ -49,9 +148,9 @@ def session_exists(target: str) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Resolve the requested directory and connect to its tmux session."""
+    """Resolve the requested directory and connect to its session."""
     parser = argparse.ArgumentParser(
-        prog="tmx", description="Create, attach to, or switch to a directory's tmux session."
+        prog="tmx", description="Open a directory's session in Rex or tmux."
     )
     parser.add_argument("directory", nargs="?", default=".", help="directory (default: current)")
     args = parser.parse_args(argv)
@@ -61,6 +160,18 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"not a directory: {args.directory}")
     except (OSError, RuntimeError) as error:
         parser.error(f"cannot open directory {args.directory!r}: {error}")
+
+    if os.environ.get("REX_BLOCK", "") and not os.environ.get("TMUX", ""):
+        try:
+            return open_rex(directory)
+        except subprocess.CalledProcessError as error:
+            return error.returncode
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            if isinstance(error, FileNotFoundError) and error.filename == "rex":
+                print("tmx: rex was not found on PATH", file=sys.stderr)
+                return 127
+            print(f"tmx: {error}", file=sys.stderr)
+            return 1
 
     # quote leaves dots unescaped, but tmux replaces them in session names.
     name = "tmx" + quote_from_bytes(os.fsencode(directory), safe="/").replace(".", "%2E")
