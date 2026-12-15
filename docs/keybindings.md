@@ -87,14 +87,19 @@ differently.
 ### Set up Rex on a new Mac
 
 The [Brewfile](../managed/dot_config/homebrew/Brewfile.tmpl) installs Rex, Ghostty and Fira Code
-Nerd Font on both Macs. In dark mode, open the Rex command palette and run **Set Up Catppuccin Mocha
-and Fira Code** once. It imports Ghostty's Catppuccin Mocha theme and sets FiraCode Nerd Font Mono
-at 13 pt with font smoothing off. Skip this step if the Mac already has that setup.
+Nerd Font on both Macs. In dark mode, open the command palette in a local Rex session and run
+**Apply My Rex Settings** once. The
+[Lua action](https://www.superlogical.com/rex/docs/customize/actions) imports Ghostty's Catppuccin
+Mocha theme and sets FiraCode Nerd Font Mono at 13 pt with font smoothing off.
 
-Rex stores the imported palette, its local ID and the font in the Mac app's `com.superlogical.rex`
-preferences. The [Lua action](https://www.superlogical.com/rex/docs/customize/actions) asks the app
-to set them. Reloading the configuration leaves later changes in
-[Rex Settings](https://www.superlogical.com/rex/docs/reference/mac-settings) alone.
+The command also enables **Remote Control** so `tmx` can switch sessions. This lets other Rex
+clients perform actions in the Mac app. Rex exposes no action for this switch, so the command writes
+the Mac app's `rex.client.remoteControl` preference with `defaults`. Reloading the config leaves
+your preferences alone.
+
+If you already have the theme and font, turn on **Remote Control** directly in
+[Settings > General > Client Info](https://www.superlogical.com/rex/docs/reference/mac-settings) to
+avoid importing the theme again.
 
 ## Which file opens?
 
