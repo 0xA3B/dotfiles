@@ -139,7 +139,7 @@ if git -C "${current_dir}" rev-parse --git-dir >/dev/null 2>&1; then
     modified="" staged="" untracked=""
     while IFS= read -r line; do
       [[ -z "${line}" ]] && continue
-      if [[ "${line:0:2}" = "??" ]]; then
+      if [[ "${line:0:2}" == "??" ]]; then
         untracked="?"
         continue
       fi
@@ -189,7 +189,7 @@ fi
 if [[ -n "${pr_number}" ]]; then
   pr_icon=${ICON_PR}
   pr_label="#${pr_number}"
-  if [[ "${pr_kind}" = "mr" ]]; then
+  if [[ "${pr_kind}" == "mr" ]]; then
     pr_icon=${ICON_MR}
     pr_label="!${pr_number}"
   fi
@@ -277,9 +277,9 @@ format_tokens() {
 # the next request re-caches once it is cold. A red marker counts the session's
 # cache misses. Hidden until a response reports cache tokens.
 cache_display=""
-if [[ "${cache_observed}" = "true" ]]; then
+if [[ "${cache_observed}" == "true" ]]; then
   cache_secs=$((cache_expires_at - now))
-  if [[ "${cache_warm}" = "true" ]] && [[ "${cache_secs}" -gt 0 ]]; then
+  if [[ "${cache_warm}" == "true" ]] && [[ "${cache_secs}" -gt 0 ]]; then
     timer_color=${MUTED}
     [[ "${cache_secs}" -lt 300 ]] && timer_color=${YELLOW}
     cache_display="${MUTED}cache${RESET} ${ORANGE}${ICON_CACHE_WARM}${RESET} ${timer_color}$(format_duration "${cache_secs}")${RESET}"
@@ -360,7 +360,7 @@ fi
 vim_display=""
 if [[ -n "${vim_mode}" ]]; then
   vim_symbol="❮"
-  [[ "${vim_mode}" = "INSERT" ]] && vim_symbol="❯"
+  [[ "${vim_mode}" == "INSERT" ]] && vim_symbol="❯"
   vim_display=" ${BOLD_GREEN}${vim_symbol} ${vim_mode}${RESET}"
 fi
 
