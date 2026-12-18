@@ -6,7 +6,8 @@ import pytest
 import tomlkit
 from chezmoi_modify.diagnostics import Diagnostic
 from chezmoi_modify.exceptions import ChezmoiModifyError
-from chezmoi_modify.toml import compose_toml_overlays, merge_toml_overlay
+from chezmoi_modify.toml import coalesce_toml_tables, compose_toml_overlays, merge_toml_overlay
+from tomlkit.items import Table
 
 
 def test_toml_overlay_overwrites_scalars_and_recursively_merges_tables() -> None:
@@ -752,10 +753,10 @@ def test_composed_overlays_take_a_later_overlay_value_with_its_comment() -> None
 
 
 def test_toml_overlay_writes_a_managed_table_over_an_equal_live_inline_table() -> None:
-    # Keeping the inline form would make a later application replace the whole table, dropping
-    # keys added to it locally.
+    # Use the standard form of the Managed overlay even when the values already match.
     managed = "[pip]\nno-build = false\n"
     first = tomlkit.parse(merge_toml_overlay("pip = {no-build = false}\n", managed).text)
+    assert isinstance(first["pip"], Table)
     first["pip"]["no-deps"] = True
 
     result = merge_toml_overlay(tomlkit.dumps(first), managed)
@@ -769,3 +770,121 @@ def test_composed_overlays_apply_each_overlay_in_order_even_when_a_value_is_unch
     )
 
     assert tomllib.loads(composed) == {"x": {"a": 1, "b": 2}}
+
+
+def test_defaults_fill_missing_keys_before_managed_settings_win() -> None:
+    live = '[ui]\ntheme = "light" # local\nflags = []\n[policy]\nreview = false\n'
+    defaults = '[ui]\ntheme = "dark"\nflags = ["x"]\nzoom = 2\n[policy]\nreview = false\n'
+    managed = "[policy]\nreview = true\n"
+    result = merge_toml_overlay(live, managed, defaults=defaults)
+    assert tomllib.loads(result.text) == {
+        "ui": {"theme": "light", "flags": [], "zoom": 2},
+        "policy": {"review": True},
+    }
+    assert "# local" in result.text
+    assert merge_toml_overlay(result.text, managed, defaults=defaults).text == result.text
+
+
+def test_invalid_defaults_are_identified() -> None:
+    with pytest.raises(ChezmoiModifyError, match="default TOML"):
+        merge_toml_overlay("", "enabled = true", defaults="bad = [")
+
+
+def test_table_overlay_keeps_local_keys_in_live_inline_table() -> None:
+    live = 'permissions = { files = { private = "deny" } }\n'
+    managed = '[permissions.files]\ncache = "write"\n'
+    result = merge_toml_overlay(live, managed)
+    assert tomllib.loads(result.text)["permissions"]["files"] == {
+        "private": "deny",
+        "cache": "write",
+    }
+    assert merge_toml_overlay(result.text, managed).text == result.text
+
+
+def test_defaults_fill_inline_tables_and_report_empty_managed_overlay() -> None:
+    live = 'ui = { color = "blue" }\n'
+    result = merge_toml_overlay(live, "", defaults="quiet = true\n[ui]\nsize = 10\n")
+    assert tomllib.loads(result.text) == {"quiet": True, "ui": {"color": "blue", "size": 10}}
+    assert result.diagnostics == (
+        Diagnostic(severity="warning", message="managed TOML overlay is empty"),
+    )
+
+
+def test_array_identity_never_merges_defaults_into_an_existing_array() -> None:
+    result = merge_toml_overlay(
+        "[[server]]\nid = 1\n",
+        "[[server]]\nid = 1\nenabled = true\n",
+        defaults="[[server]]\nid = 1\nport = 8000\n",
+        array_table_identity={"server": ("id",)},
+    )
+    assert tomllib.loads(result.text)["server"] == [{"id": 1, "enabled": True}]
+
+
+def test_interleaved_defaults_identify_the_offending_source() -> None:
+    with pytest.raises(ChezmoiModifyError, match="default TOML table tool"):
+        merge_toml_overlay("", "example = true", defaults=INTERLEAVED_TOOL)
+
+
+def test_coalesce_only_groups_selected_live_tables_and_preserves_values() -> None:
+    original = (
+        '[root]\nlocal = true\n[root.group.a]\nname = "kept" # local\n'
+        "[root.other]\ny = 2\n[root.group]\nz = 3\n"
+    ) + INTERLEAVED_TOOL
+    result = coalesce_toml_tables(original, {"root", "absent"})
+    assert tomllib.loads(result.text) == tomllib.loads(original)
+    assert "# local" in result.text
+    assert INTERLEAVED_TOOL in result.text
+    assert coalesce_toml_tables(result.text, {"root"}).text == result.text
+    changed = merge_toml_overlay(result.text, "[root.group]\nz = 4\n")
+    assert tomllib.loads(changed.text)["root"]["group"]["z"] == 4
+
+
+def test_coalesce_rejects_a_split_array_entry_it_cannot_group() -> None:
+    live = "[[tool.items]]\nid = 1\n[other]\n[tool.items.metadata]\nactive = true\n"
+    assert tomllib.loads(live)["tool"]["items"] == [{"id": 1, "metadata": {"active": True}}]
+    with pytest.raises(ChezmoiModifyError, match="live TOML could not be grouped"):
+        coalesce_toml_tables(live, {"tool"})
+
+
+def test_defaults_and_managed_settings_merge_into_inline_table_in_one_pass() -> None:
+    live = "features = { memories = true }\n"
+    defaults = "[features]\nprevent_idle_sleep = true\nmemories = false\n"
+    managed = "[features]\nnetwork_proxy = true\n"
+    result = merge_toml_overlay(live, managed, defaults=defaults)
+    assert merge_toml_overlay(result.text, managed, defaults=defaults).text == result.text
+    assert tomllib.loads(result.text)["features"] == {
+        "memories": True,
+        "network_proxy": True,
+        "prevent_idle_sleep": True,
+    }
+
+
+@pytest.mark.parametrize(
+    "live",
+    ["[tool]\nfeatures = 3", "[tool]\nfeatures = [1]", "[[tool.features]]\nid = 1"],
+    ids=["scalar", "array", "array-of-tables"],
+)
+def test_managed_table_replacement_includes_defaults_on_first_apply(live: str) -> None:
+    defaults = "[tool.features]\nidle = true\nproxy = false\n"
+    managed = "[tool.features]\nproxy = true\n"
+    result = merge_toml_overlay(live, managed, defaults=defaults)
+    assert tomllib.loads(result.text)["tool"]["features"] == {"idle": True, "proxy": True}
+    assert merge_toml_overlay(result.text, managed, defaults=defaults).text == result.text
+
+
+@pytest.mark.parametrize(
+    ("live", "defaults", "expected"),
+    [
+        ("a = false", "[a]\nvalue = 2", False),
+        ("a.local = 1", "[a]\nvalue = 2", {"local": 1, "value": 2}),
+        ("", "[[a]]\nvalue = 2", [{"value": 2}]),
+        ("[[a]]\nlocal = 1", "[[a]]\nvalue = 2", [{"local": 1}]),
+    ],
+    ids=["scalar", "dotted-key", "missing-array-of-tables", "existing-array-of-tables"],
+)
+def test_defaults_preserve_existing_values_and_fill_missing_keys(
+    live: str, defaults: str, expected: object
+) -> None:
+    result = merge_toml_overlay(live, "enabled = true", defaults=defaults)
+    assert tomllib.loads(result.text) == {"a": expected, "enabled": True}
+    assert merge_toml_overlay(result.text, "enabled = true", defaults=defaults).text == result.text
