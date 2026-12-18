@@ -217,12 +217,14 @@ directory. Review it before selecting it.
 The Modify script also writes `auto_review.policy`. A
 [reviewer policy](https://developers.openai.com/codex/config-reference/) replaces the built-in
 security policy in Codex's reviewer prompt, so the script keeps the built-in policy and appends the
-account's rules to it. It reads the built-in policy for the `codex-auto-review` model from
-`~/.codex/models_cache.json`, which Codex refreshes. It renders the account's rules from the Claude
-`autoMode` settings for `~/.claude`, the account that Codex shares, without Claude's default rules.
-Change review rules in those Claude settings, not in a Codex overlay. If the model catalog is not
-cached yet, the script leaves `auto_review.policy` unchanged and warns. Start Codex once and apply
-again.
+account's rules to it. Change review rules in the Claude `autoMode` settings for `~/.claude`, the
+account that Codex shares. The script skips Claude's defaults and preserves the details you must
+name to authorize an action, such as the package and destination for publication.
+
+The script looks for the `codex-auto-review` policy in `~/.codex/models_cache.json`. If the cache or
+policy is missing, it reads the installed CLI's policy offline with `codex debug models --bundled`.
+If neither supplies a policy, the script warns and leaves `auto_review.policy` unchanged. Start
+Codex to refresh the cache and apply again. An unreadable or malformed cache stops the apply.
 
 Codex's `current-workspace` limits writes. Commands can read files outside the workspace, including
 credentials. [Auto-review](https://developers.openai.com/codex/agent-approvals-security/) checks

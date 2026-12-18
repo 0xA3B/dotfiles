@@ -53,9 +53,10 @@ More specific `AGENTS.md` files retain implementation details for their director
   keybind in [`dot_config/ghostty/config`](dot_config/ghostty/config); change them together.
 - The Codex [Modify script](private_dot_codex/modify_private_config.toml) applies the
   [Overlay directory](private_dot_codex/config.toml.d) and writes `auto_review.policy` from the
-  cached built-in reviewer policy and the Claude `autoMode` rules of `~/.claude`. Change review
-  rules in the Claude settings, and put deterministic decisions in
-  [Codex rules](private_dot_codex/rules). Keep the shared sandbox hosts in
+  cached or bundled reviewer policy and the Claude `autoMode` rules of `~/.claude`. Preserve what
+  the user must name when translating Claude's authorization criteria. Change review rules in the
+  Claude settings, and put deterministic decisions in [Codex rules](private_dot_codex/rules). Keep
+  the shared sandbox hosts in
   [`agents/allowed-domains.json`](.chezmoitemplates/agents/allowed-domains.json).
 - Codex's `ntn` and 1Password rules require review or deny credential disclosure on every machine.
   They grant no access. Keep account selection and vault instructions in

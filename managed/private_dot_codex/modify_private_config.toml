@@ -10,6 +10,7 @@
 import json
 import os
 import re
+import subprocess
 import sys
 from collections.abc import MutableMapping
 from pathlib import Path
@@ -45,8 +46,7 @@ POLICY_SECTIONS = (
     ("soft_deny", "Require explicit user authorization"),
     ("hard_deny", "Hard denials"),
 )
-# Claude-only rule syntax: the classifier's naming hint and its default-override marker.
-CLAUDE_ANNOTATIONS = re.compile(r" \[named\+specifics[^\]]*\]| \(overrides default\)")
+CLAUDE_AUTHORIZATION = re.compile(r" \[named\+specifics\s*—\s*\*\*must name:\*\*\s*([^\]]+)\]")
 # Tables the overlays own outright, like Claude's managed arrays: live-only entries are removed.
 AUTHORITATIVE_TABLES = (("permissions", "current-workspace", "network", "domains"),)
 
@@ -83,22 +83,45 @@ def migrate(live: str, managed: str) -> str:
     return tomlkit.dumps(document)
 
 
-def catalog_policy() -> str | None:
-    """Return the reviewer's built-in policy from the model catalog Codex caches locally."""
-    # The target lives in the destination directory, which is the home directory outside tests.
-    cache = Path(os.environ.get("CHEZMOI_DEST_DIR") or Path.home()) / ".codex/models_cache.json"
+def catalog_policy(catalog: bytes) -> str | None:
+    """Read only the reviewer model's policy from a Codex catalog."""
+    data = json.loads(catalog)
+    if not isinstance(data, dict) or not isinstance(data.get("models", []), list):
+        raise ValueError("expected a model catalog with a models array")
+    for model in data.get("models", []):
+        match model:
+            case {"slug": slug, "model_messages": {"auto_review": {"policy": str(policy)}}}:
+                if slug == REVIEW_MODEL and policy.strip():
+                    return policy
+    return None
+
+
+def builtin_policy() -> str | None:
+    """Prefer the refreshed catalog. On a fresh install, use Codex's offline bundle."""
+    home = Path(os.environ.get("CHEZMOI_DEST_DIR") or Path.home()) / ".codex"
+    cache = home / "models_cache.json"
     try:
-        models = json.loads(cache.read_text(encoding="utf-8")).get("models", [])
+        policy = catalog_policy(cache.read_bytes())
+        if policy is not None:
+            return policy
     except FileNotFoundError:
-        return None
-    except (OSError, ValueError, AttributeError) as error:
+        pass
+    except (OSError, ValueError) as error:
         msg = f"{cache} could not be read: {error}"
         raise ChezmoiModifyError(msg) from error
-    for model in models:
-        if isinstance(model, dict) and model.get("slug") == REVIEW_MODEL:
-            policy = ((model.get("model_messages") or {}).get("auto_review") or {}).get("policy")
-            return policy if isinstance(policy, str) and policy.strip() else None
-    return None
+    try:
+        bundle = subprocess.run(  # noqa: S603
+            ["codex", "debug", "models", "--bundled"],  # noqa: S607
+            env={**os.environ, "CODEX_HOME": str(home)},
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            check=True,
+            timeout=10,
+        )
+        return catalog_policy(bundle.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        # Codex may be absent or too old to provide a bundled catalog during bootstrap.
+        return None
 
 
 def account_rules() -> str:
@@ -108,7 +131,9 @@ def account_rules() -> str:
     sections = []
     for key, title in POLICY_SECTIONS:
         rules = [
-            CLAUDE_ANNOTATIONS.sub("", rule)
+            CLAUDE_AUTHORIZATION.sub(r" (the user must name \1)", rule).replace(
+                " (overrides default)", ""
+            )
             for rule in auto_mode.get(key, [])
             if isinstance(rule, str) and rule != "$defaults"
         ]
@@ -119,11 +144,11 @@ def account_rules() -> str:
 
 def reviewer_policy() -> str | None:
     """Append the account rules to the reviewer's built-in policy, if the catalog has it."""
-    base = catalog_policy()
+    base = builtin_policy()
     if base is None:
         print(
-            f"warning: no {REVIEW_MODEL} policy in ~/.codex/models_cache.json; leaving"
-            " auto_review.policy unchanged until Codex refreshes its model catalog",
+            f"warning: no {REVIEW_MODEL} policy available from ~/.codex/models_cache.json"
+            " or codex debug models --bundled. Leaving auto_review.policy unchanged.",
             file=sys.stderr,
         )
         return None

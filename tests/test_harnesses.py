@@ -11,10 +11,24 @@ from pathlib import Path
 import pytest
 from support import REPO
 
-pytestmark = pytest.mark.usefixtures("require_chezmoi")
+pytestmark = pytest.mark.usefixtures("require_chezmoi", "codex_stub")
 BOOTSTRAP = "run_onchange_before_05-skills-checkout.sh"
 SKILLS_FETCH = "https://github.com/0xA3B/skills.git"
 SKILLS_PUSH = "git@github.com:0xA3B/skills.git"
+
+
+@pytest.fixture
+def codex_stub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep catalog lookups independent of the developer's Codex installation."""
+    binary = tmp_path / "bin/codex"
+    binary.parent.mkdir()
+    binary.write_text(
+        '#!/bin/sh\n[ "$*" = "debug models --bundled" ] || exit 2\n'
+        'cat "$CODEX_HOME/test-bundle.json"\n'
+    )
+    binary.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{binary.parent}{os.pathsep}{os.environ['PATH']}")
+    return binary
 
 
 @pytest.fixture
@@ -128,10 +142,11 @@ def test_codex_enforces_managed_settings_and_keeps_unmanaged_ones(
     assert "# local" in text
     assert config["desktop"]["codeFontSize"] == 12
     assert config["desktop"]["composerEnterBehavior"] == "cmdAlways"
-    # Without a cached model catalog, the policy stays as it was.
+    # Without a cached or bundled policy, the policy stays as it was.
     assert config["auto_review"]["policy"] == "custom policy"
     warning = capfd.readouterr().err
     assert "models_cache.json" in warning
+    assert "codex debug models --bundled" in warning
     assert "custom policy" not in warning
     assert config["approval_policy"] == "on-request"
     assert config["approvals_reviewer"] == "auto_review"
@@ -397,14 +412,18 @@ def test_incompatible_config_stops_migration_without_changes(
     assert target.read_text() == legacy
 
 
-def write_model_catalog(home: Path, policy: str) -> None:
-    cache = home / ".codex/models_cache.json"
-    cache.parent.mkdir(exist_ok=True)
+def model_catalog(policy: str) -> str:
     models = [
         {"slug": "gpt-example", "model_messages": {"auto_review": {"policy": None}}},
         {"slug": "codex-auto-review", "model_messages": {"auto_review": {"policy": policy}}},
     ]
-    cache.write_text(json.dumps({"models": models}))
+    return json.dumps({"models": models})
+
+
+def write_model_catalog(home: Path, policy: str) -> None:
+    cache = home / ".codex/models_cache.json"
+    cache.parent.mkdir(exist_ok=True)
+    cache.write_text(model_catalog(policy))
 
 
 @pytest.mark.parametrize("work", [False, True], ids=["personal", "work"])
@@ -420,7 +439,9 @@ def test_codex_appends_the_account_review_rules_to_the_catalog_policy(
         "## Built-in policy\n\n- Deny secrets.\n\n## Account policy additions\n"
     )
     assert "### Hard denials\n\n- Credential Extraction: Printing" in policy
-    assert "- Nested Agent Bypass: Running nested agent CLIs" in policy
+    assert "the user must name the agent and the sandbox or approval override" in policy
+    assert "the user must name the package and destination" in policy
+    assert ("the user must name plain op and the target vault or item" in policy) is not work
     auto_mode = json.loads((home / ".claude/settings.json").read_text())["autoMode"]
     sections = re.split(
         r"^### (.+)\n\n", policy.split("## Account policy additions\n")[1], flags=re.M
@@ -453,6 +474,46 @@ def test_codex_appends_the_account_review_rules_to_the_catalog_policy(
     assert tomllib.loads(target.read_text())["auto_review"]["policy"].startswith(
         "## Updated policy\n\n## Account policy additions\n"
     )
+
+
+@pytest.mark.parametrize(
+    "cache", [None, '{"models":[]}', model_catalog(" ")], ids=["absent", "no-reviewer", "blank"]
+)
+def test_codex_uses_bundled_policy_until_cache_is_ready(home: Path, cache: str | None) -> None:
+    target = home / ".codex/config.toml"
+    target.parent.mkdir()
+    target.write_text('[auto_review]\npolicy = "stale"\n')
+    (target.parent / "test-bundle.json").write_text(model_catalog("Bundled policy"))
+    if cache is not None:
+        (target.parent / "models_cache.json").write_text(cache)
+    work = home.parent / "managed-work"
+    (work / ".git").mkdir(parents=True)
+    rules = work / "private_dot_claude/settings.json.d"
+    rules.mkdir(parents=True)
+    rule = "Deployment [named+specifics — **must name:** the deployment target]: Deploying code."
+    (rules / "50-work.jsonc").write_text(json.dumps({"autoMode": {"soft_deny": [rule]}}))
+    apply(home, work=True)
+    first = target.read_text()
+    policy = tomllib.loads(first)["auto_review"]["policy"]
+    assert policy.startswith("Bundled policy\n\n## Account policy additions")
+    assert "the user must name the deployment target" in policy
+    assert "Notion Token Extraction" not in policy
+    apply(home, work=True)
+    assert target.read_text() == first
+    write_model_catalog(home, "Cached policy")
+    apply(home, work=True)
+    assert tomllib.loads(target.read_text())["auto_review"]["policy"].startswith("Cached policy")
+
+
+def test_codex_can_load_the_installed_bundle_without_a_cache(home: Path, codex_stub: Path) -> None:
+    codex_stub.unlink()
+    if shutil.which("codex") is None:
+        pytest.skip("Codex CLI unavailable")
+    apply(home)
+    policy = tomllib.loads((home / ".codex/config.toml").read_text())["auto_review"]["policy"]
+    base, _, rules = policy.partition("## Account policy additions")
+    assert base.strip()
+    assert "Credential Extraction" in rules
 
 
 @pytest.mark.parametrize(
