@@ -1,5 +1,5 @@
 # GitHub CLI commands may use stored credentials or mutate remote state. Route
-# every invocation to approval review so personal account, repository, and
+# every invocation to approval review so account, repository, and
 # destination context can be evaluated.
 
 prefix_rule(
@@ -103,4 +103,12 @@ prefix_rule(
     decision = "forbidden",
     justification = "Do not display stored GitHub authentication tokens.",
     match = ["gh auth status --json hosts --show-token"],
+)
+
+prefix_rule(
+    pattern = ["gh", "auth", "token"],
+    decision = "forbidden",
+    justification = "Do not print a GitHub credential.",
+    match = ["gh auth token", "gh auth token --hostname github.com"],
+    not_match = ["gh auth status", "gh auth login"],
 )

@@ -1,0 +1,24 @@
+{{- if not .work_machine -}}
+[permissions.personal-workspace]
+description = "Extends current-workspace with write access to ~/Code/personal."
+extends = "current-workspace"
+
+[permissions.personal-workspace.workspace_roots]
+"~/Code/personal" = true
+"~/.local/share/chezmoi" = true
+
+[permissions.code-workspace]
+description = "Extends current-workspace with write access to ~/Code and limits ~/Code/reference to sandboxed reads."
+extends = "current-workspace"
+
+[permissions.code-workspace.workspace_roots]
+"~/Code" = true
+
+[permissions.code-workspace.filesystem]
+"~/Code/reference" = "read"
+
+[marketplaces.0xa3b-marketplace]
+source_type = "git"
+source = "https://github.com/0xA3B/skills.git"
+ref = "main"
+{{ end -}}

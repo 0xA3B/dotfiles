@@ -1,0 +1,5 @@
+{{- template "agents/user.md" . }}
+{{ template "codex.md" . }}
+{{- if not .work_machine }}
+{{ template "agents/personal-services.md" . }}
+{{- end -}}

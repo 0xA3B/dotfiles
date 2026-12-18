@@ -1,0 +1,25 @@
+# Review nested Codex invocations even when they can run inside the sandbox.
+
+prefix_rule(
+    pattern = ["codex"],
+    decision = "prompt",
+    justification = "Nested agents require review because their own sandbox and approval settings are the remaining containment boundary.",
+    match = ["codex exec inspect this repository", "codex review"],
+    not_match = ["codex-commit", "claude -p test"],
+)
+
+prefix_rule(
+    pattern = ["codex", ["--dangerously-bypass-approvals-and-sandbox", "--yolo"]],
+    decision = "forbidden",
+    justification = "Keep nested Codex sandbox and approval checks enabled.",
+    match = ["codex --yolo", "codex --dangerously-bypass-approvals-and-sandbox exec test"],
+    not_match = ["codex exec test", "codex --version"],
+)
+
+prefix_rule(
+    pattern = ["codex", "exec", ["--dangerously-bypass-approvals-and-sandbox", "--yolo"]],
+    decision = "forbidden",
+    justification = "Keep nested Codex sandbox and approval checks enabled.",
+    match = ["codex exec --yolo test", "codex exec --dangerously-bypass-approvals-and-sandbox test"],
+    not_match = ["codex exec --json test"],
+)

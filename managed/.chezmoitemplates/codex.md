@@ -1,0 +1,28 @@
+## Command execution
+
+- For `npm`, `pnpm`, `uv`, or `mise`, when the CLI accepts either ordering, put the subcommand
+  before optional flags and dependency-selection flags immediately after the subcommand so narrowly
+  scoped Codex execution rules match dependency and publication commands.
+- If a project contains `mise.toml` or `mise.local.toml`, run commands that depend on mise-managed
+  tools with `mise exec --` in non-interactive shells.
+- If the user asks to run a command outside the sandbox, request escalation on the first attempt.
+- If an unexpected command fails because of sandboxing or blocked network access, retry it once with
+  escalation.
+- For Git commands that modify repository metadata or the index under `.git/`, request execution
+  outside the sandbox.
+- For service CLIs such as `gh`, when commands require network or protected credential access,
+  request escalation on the first attempt. Local help, version, and completion generation do not
+  inherently need it. Keep service API hosts off the sandbox network allowlist so scripts and
+  subprocesses also encounter network review. Prefer task-scoped approval over persistent domain
+  allowances.
+- When a command needs `opsvc` (or `op`), request execution outside the sandbox on the first
+  attempt.
+- When invoking Claude Code, request escalation on the first attempt and run it non-interactively
+  with `claude -p ...`. Claude Code needs read and write access to `~/.claude/`, and nested
+  sandboxing is unreliable in this environment.
+
+## Codex delegation
+
+- Set `fork_turns = "none"` by default and make the subagent task self-contained. Use a positive,
+  bounded turn count when the subtask needs recent conversation context. Use `fork_turns = "all"`
+  only when the subtask materially depends on the complete parent conversation.

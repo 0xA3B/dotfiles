@@ -1,0 +1,38 @@
+{
+  "agentMode": "auto",
+  "enableTerminalSandbox": true,
+  "permissions": {
+    "ask": [
+      "command(sudo)",
+      "command(claude)",
+      "command(codex)",
+      "command(gh auth login)",
+      "command(gh auth switch)",
+      "command(npm publish)",
+      "command(pnpm publish)",
+      "command(uv publish)",
+      "command(mise trust)",
+      "command(direnv allow)",
+      "command(pnpm approve-builds)",
+      "command(op)"
+    ],
+    "deny": [
+      "command(claude --dangerously-skip-permissions)",
+      "command(codex --yolo)",
+      "command(codex --dangerously-bypass-approvals-and-sandbox)",
+      "command(codex exec --yolo)",
+      "command(codex exec --dangerously-bypass-approvals-and-sandbox)",
+      {{ printf "write_file(%s/.local/state/mise/trusted-configs)" .chezmoi.homeDir | toJson }},
+      "command(gh auth token)",
+      "command(gh auth status --show-token)",
+      "command(gh auth status -t)",
+      "command(ntn auth token)",
+      {{- range list
+          ".aws/credentials" ".aws/sso" ".aws/cli/cache"
+          ".claude/.credentials.json" ".codex/auth.json" ".gnupg" ".netrc" }}
+      {{ printf "read_file(%s/%s)" $.chezmoi.homeDir . | toJson }},
+      {{- end }}
+      {{ printf "read_file(%s/.ssh)" .chezmoi.homeDir | toJson }}
+    ]
+  }
+}

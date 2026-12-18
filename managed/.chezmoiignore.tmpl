@@ -2,7 +2,8 @@
 # Source-state guidance should not be materialized in $HOME.
 **/AGENTS.md
 **/CLAUDE.md
-# Claude user instructions render from .chezmoitemplates and do materialize.
+# Only rendered user instructions belong in the home directory.
+!.codex/AGENTS.md
 !.claude/CLAUDE.md
 !.claude-personal/CLAUDE.md
 
@@ -12,6 +13,19 @@
 {{- else }}
 .claude-personal
 .claude-personal/**
+{{- end }}
+
+# The skills checkout, T3 Code and Antigravity are personal-only.
+{{- if .work_machine }}
+05-skills-checkout.sh
+.t3
+.t3/**
+.gemini
+.gemini/**
+{{- else }}
+!.gemini/AGENTS.md
+.t3/userdata/settings.managed.json
+.gemini/antigravity-cli/settings.managed.json
 {{- end }}
 
 # Existing modify-script inputs are source-only.
@@ -25,18 +39,12 @@ Library/Application Support/Code/User/settings.managed.jsonc
 .claude-personal/settings.json.d/**
 .config/uv/uv.toml.d
 .config/uv/uv.toml.d/**
-
-# Codex overlays always remain source-only; future modify scripts read them from here.
-.codex/AGENTS.default.md
-.codex/config.managed.toml
+.codex/config.toml.d
+.codex/config.toml.d/**
 .codex/config.default.toml
 
 # Action inputs are consumed from the source tree instead of materializing.
 Library/Application Support/Code/User/extensions.managed.txt
-
-# Legacy whole-file agent configs remain source-only if reintroduced.
-.codex/AGENTS.md
-.codex/config.toml
 
 # Bytecode caches written by `uv run` next to inline-script modify_ files.
 **/__pycache__

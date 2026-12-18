@@ -1,0 +1,433 @@
+"""Exercise the agent targets with real chezmoi in isolated homes."""
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import tomllib
+from pathlib import Path
+
+import pytest
+from support import REPO
+
+pytestmark = pytest.mark.usefixtures("require_chezmoi")
+BOOTSTRAP = "run_onchange_before_05-skills-checkout.sh"
+SKILLS_FETCH = "https://github.com/0xA3B/skills.git"
+SKILLS_PUSH = "git@github.com:0xA3B/skills.git"
+
+
+@pytest.fixture
+def home(tmp_path: Path) -> Path:
+    """Copy only agent targets, excluding unrelated actions and external downloads."""
+    source = tmp_path / "managed"
+    source.mkdir()
+    (tmp_path / "tools").symlink_to(REPO / "tools")
+    shutil.copy(REPO / "managed/.chezmoiignore.tmpl", source)
+    for name in (
+        ".chezmoitemplates",
+        "private_dot_claude",
+        "private_dot_claude-personal",
+        "private_dot_codex",
+        "private_dot_gemini",
+        "private_dot_t3",
+    ):
+        directory = REPO / "managed" / name
+        shutil.copytree(directory, source / name)
+    destination = tmp_path / "home"
+    destination.mkdir()
+    return destination
+
+
+def apply(home: Path, *, work: bool = False) -> None:
+    root = home.parent
+    config = root / "chezmoi.toml"
+    data = f"[data]\nwork_machine = {json.dumps(work)}\n"
+    if (root / "managed-work").exists():
+        data += '[data.dotfiles_sources]\nwork = "git@example.invalid:work"\n'
+    config.write_text(data, encoding="utf-8")
+    subprocess.run(  # noqa: S603
+        [  # noqa: S607
+            "chezmoi",
+            "--source",
+            str(root / "managed"),
+            "--destination",
+            str(home),
+            "--config",
+            str(config),
+            "--persistent-state",
+            str(root / "state.boltdb"),
+            "apply",
+            "--force",
+        ],
+        check=True,
+    )
+
+
+@pytest.mark.parametrize("work", [False, True], ids=["personal", "work"])
+def test_instructions_follow_the_account_and_harness(home: Path, *, work: bool) -> None:
+    templates = home.parent / "managed/.chezmoitemplates"
+    (templates / "agents/user.md").write_text("shared-marker\n")
+    (templates / "codex.md").write_text("codex-marker\n")
+    with (templates / "claude/user.md").open("a") as fragment:
+        fragment.write("\nclaude-marker\n")
+    apply(home, work=work)
+    codex = (home / ".codex/AGENTS.md").read_text()
+    claude = (home / ".claude/CLAUDE.md").read_text()
+    assert "shared-marker" in claude
+    assert "shared-marker" in codex
+    assert "claude-marker" in claude
+    assert "claude-marker" not in codex
+    assert "codex-marker" in codex
+    assert "codex-marker" not in claude
+    assert ("0xA3B" in codex) is not work
+    assert "0xA3B" not in claude
+    assert not (home / ".codex/rules/AGENTS.md").exists()
+    assert (home / ".codex/rules/ntn.rules").is_file()
+    personal = home / (".claude-personal" if work else ".claude")
+    settings = json.loads((personal / "settings.json").read_text())
+    assert "~/.local/share/mise" in settings["sandbox"]["filesystem"]["allowWrite"]
+    assert "0xA3B" in (personal / "rules/personal-services.md").read_text()
+    if work:
+        assert not (home / ".claude/rules/personal-services.md").exists()
+        assert (personal / "CLAUDE.md").read_text() == claude
+    else:
+        assert not (home / ".claude-personal").exists()
+        rules = (home / ".gemini/AGENTS.md").read_text()
+        assert "0xA3B" in rules
+        assert "shared-marker" in rules
+        assert "claude-marker" not in rules
+        assert "codex-marker" not in rules
+        for path, key in (
+            (".t3/userdata/settings.json", "defaultRuntimeMode"),
+            (".gemini/antigravity-cli/settings.json", "agentMode"),
+        ):
+            target = home / path
+            assert json.loads(target.read_text())[key] == "auto"
+            assert target.stat().st_mode & 0o077 == 0
+
+
+def test_codex_preserves_local_choices_and_enforces_workspace_limits(
+    home: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    target = home / ".codex/config.toml"
+    target.parent.mkdir()
+    target.write_text(
+        'approval_policy = "never"\nmodel = "custom" # local\n'
+        '[desktop]\ncodeFontSize = 16\n[auto_review]\npolicy = "custom policy"\n'
+        '[permissions.current-workspace.filesystem]\n"~/.local/share" = "write"\n'
+        '"~/.local/state" = "write"\n'
+    )
+    apply(home)
+    text = target.read_text()
+    config = tomllib.loads(text)
+    assert config["model"] == "custom"
+    assert config["plugins"]["engineering@0xa3b-marketplace"]["enabled"] is True
+    assert "personal-workspace" in config["permissions"]
+    assert "code-workspace" in config["permissions"]
+    assert "# local" in text
+    assert config["desktop"]["codeFontSize"] == 16
+    assert config["desktop"]["composerEnterBehavior"] == "cmdAlways"
+    assert config["auto_review"]["policy"] == "custom policy"
+    warning = capfd.readouterr().err
+    assert "auto_review.policy" in warning
+    assert "custom policy" not in warning
+    assert config["approval_policy"] == "on-request"
+    assert config["approvals_reviewer"] == "auto_review"
+    assert config["default_permissions"] == "current-workspace"
+    profile = config["permissions"]["current-workspace"]
+    assert profile["extends"] == ":workspace"
+    paths = profile["filesystem"]
+    assert paths.get("~/.local/share") != "write"
+    assert paths.get("~/.local/state") != "write"
+    assert "deny" not in paths.values()
+    claude = json.loads((home / ".claude/settings.json").read_text())
+    assert "~/.local/share/mise" in claude["sandbox"]["filesystem"]["allowWrite"]
+    for path in claude["sandbox"]["filesystem"]["allowWrite"]:
+        assert paths[path] == "write"
+    assert paths["~/.local/state/mise/trusted-configs"] == "read"
+    assert "api.github.com" not in profile["network"]["domains"]
+    assert (home / ".codex").stat().st_mode & 0o077 == 0
+    assert target.stat().st_mode & 0o077 == 0
+    assert not (home / ".codex/config.toml.d").exists()
+    assert not (home / ".codex/config.default.toml").exists()
+    apply(home)
+    assert target.read_text() == text
+
+
+def test_work_source_supplies_codex_settings_without_personal_defaults(home: Path) -> None:
+    source = home.parent / "managed-work"
+    (source / ".git").mkdir(parents=True)
+    for directory in ("private_dot_claude", "private_dot_claude-personal"):
+        (source / directory / "settings.json.d").mkdir(parents=True)
+    overlays = source / "private_dot_codex/config.toml.d"
+    overlays.mkdir(parents=True)
+    (overlays / "50-work.toml").write_text(
+        '[permissions.current-workspace.network.domains]\n"example.invalid" = "allow"\n'
+    )
+    apply(home, work=True)
+    config = tomllib.loads((home / ".codex/config.toml").read_text())
+    assert "auto_review" not in config
+    assert "plugins" not in config
+    assert "marketplaces" not in config
+    filesystem = config["permissions"]["current-workspace"]["filesystem"]
+    assert "deny" not in filesystem.values()
+    assert "personal-workspace" not in config["permissions"]
+    assert (
+        config["permissions"]["current-workspace"]["network"]["domains"]["example.invalid"]
+        == "allow"
+    )
+
+
+def test_personal_harnesses_keep_local_state_and_apply_restrictions(home: Path) -> None:
+    t3 = home / ".t3/userdata/settings.json"
+    t3.parent.mkdir(parents=True)
+    t3.write_text('{"defaultRuntimeMode":"full-access","providers":{"local":true}}')
+    agy = home / ".gemini/antigravity-cli/settings.json"
+    agy.parent.mkdir(parents=True)
+    agy.write_text('{"verbosity":"low","permissions":{"deny":["command(local)"]}}')
+    apply(home)
+    assert json.loads(t3.read_text()) == {
+        "defaultRuntimeMode": "auto",
+        "providers": {"local": True},
+    }
+    settings = json.loads(agy.read_text())
+    assert settings["verbosity"] == "low"
+    assert settings["enableTerminalSandbox"] is True
+    assert "command(local)" in settings["permissions"]["deny"]
+    assert "command(gh auth token)" in settings["permissions"]["deny"]
+    assert "command(sudo)" in settings["permissions"]["ask"]
+    for prefix in ("claude", "codex"):
+        assert f"command({prefix})" in settings["permissions"]["ask"]
+    for command in (
+        "claude --dangerously-skip-permissions",
+        "codex --yolo",
+        "codex exec --yolo",
+        "codex --dangerously-bypass-approvals-and-sandbox",
+        "codex exec --dangerously-bypass-approvals-and-sandbox",
+    ):
+        assert f"command({command})" in settings["permissions"]["deny"]
+    assert any(
+        rule.startswith("write_file(") and rule.endswith("/.local/state/mise/trusted-configs)")
+        for rule in settings["permissions"]["deny"]
+    )
+    claude = json.loads((home / ".claude/settings.json").read_text())
+    for path in (
+        ".aws/credentials",
+        ".aws/sso",
+        ".aws/cli/cache",
+        ".claude/.credentials.json",
+        ".codex/auth.json",
+        ".gnupg",
+        ".netrc",
+    ):
+        claude_patterns = {f"Read(~/{path})", f"Read(~/{path}/**)"}
+        assert claude_patterns.intersection(claude["permissions"]["deny"])
+        assert any(
+            rule.startswith("read_file(") and rule.endswith(f"/{path})")
+            for rule in settings["permissions"]["deny"]
+        )
+    assert not (t3.parent / "settings.managed.json").exists()
+    assert not (agy.parent / "settings.managed.json").exists()
+    manifest = home / ".gemini/config/skills.json"
+    assert json.loads(manifest.read_text()) == {"entries": [{"path": "~/.agents/skills"}]}
+    local = '{"entries":[{"path":"~/chosen-skills"}]}'
+    manifest.write_text(local)
+    previous = agy.read_text()
+    apply(home)
+    assert agy.read_text() == previous
+    assert manifest.read_text() == local
+
+
+@pytest.fixture
+def checkout(home: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Redirect the public clone to a disposable local repository and forbid network Git."""
+    shutil.copy(REPO / "managed" / BOOTSTRAP, home.parent / "managed")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
+    origin = home.parent / "origin"
+    origin.mkdir()
+    (origin / "plugins").mkdir()
+    (origin / "plugins/example").write_text("upstream")
+    git(origin, "init", "--quiet")
+    git(origin, "add", "plugins")
+    git(origin, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", "init")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", f"url.{origin.as_uri()}.insteadOf")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", SKILLS_FETCH)
+    return home / "Code/personal/open-source/skills"
+
+
+def git(checkout: Path, *args: str) -> str:
+    return subprocess.run(  # noqa: S603
+        ["git", *args],  # noqa: S607
+        cwd=checkout,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def test_skills_checkout_uses_https_fetch_and_ssh_push(home: Path, checkout: Path) -> None:
+    apply(home)
+    plugin = checkout / "plugins/example"
+    assert plugin.read_text() == "upstream"
+    assert git(checkout, "config", "--get-all", "remote.origin.url") == SKILLS_FETCH
+    assert git(checkout, "config", "--get-all", "remote.origin.pushurl") == SKILLS_PUSH
+    manifest = home / ".gemini/config/plugins.json"
+    assert json.loads(manifest.read_text()) == {"entries": [{"path": str(plugin.parent)}]}
+    assert manifest.stat().st_mode & 0o077 == 0
+
+    local = '{"entries":[{"path":"~/other","exclude":["demo"]}]}'
+    manifest.write_text(local)
+    apply(home)
+    assert manifest.read_text() == local
+
+
+@pytest.mark.parametrize(
+    "url",
+    [SKILLS_FETCH, SKILLS_PUSH, "ssh://git@github.com/0xA3B/skills"],
+    ids=["https", "scp", "ssh"],
+)
+def test_existing_skills_checkout_keeps_local_work(home: Path, checkout: Path, url: str) -> None:
+    git(home, "clone", SKILLS_FETCH, str(checkout))
+    git(checkout, "remote", "set-url", "origin", url)
+    git(checkout, "switch", "-c", "local-edits")
+    plugin = checkout / "plugins/example"
+    plugin.write_text("in progress")
+    head = git(checkout, "rev-parse", "HEAD")
+    origin = home.parent / "origin"
+    git(
+        origin,
+        "-c",
+        "user.name=T",
+        "-c",
+        "user.email=t@example.invalid",
+        "commit",
+        "--allow-empty",
+        "-qm",
+        "advance upstream",
+    )
+    assert git(origin, "rev-parse", "HEAD") != head
+    apply(home)
+    assert git(checkout, "rev-parse", "HEAD") == head
+    assert git(checkout, "config", "--get-all", "remote.origin.url") == SKILLS_FETCH
+    assert git(checkout, "config", "--get-all", "remote.origin.pushurl") == SKILLS_PUSH
+    assert git(checkout, "branch", "--show-current") == "local-edits"
+    assert plugin.read_text() == "in progress"
+
+
+def test_skills_checkout_rejects_unrelated_directory(home: Path, checkout: Path) -> None:
+    checkout.mkdir(parents=True)
+    with pytest.raises(subprocess.CalledProcessError):
+        apply(home)
+    assert not (home / ".gemini/config/plugins.json").exists()
+    assert not list(checkout.iterdir())
+
+
+@pytest.mark.parametrize(
+    ("fetch", "push"),
+    [
+        ([SKILLS_FETCH, "https://example.invalid/other.git"], []),
+        ([SKILLS_FETCH], ["https://example.invalid/other.git"]),
+        (["https://example.invalid/other.git"], [SKILLS_PUSH]),
+        ([SKILLS_FETCH], [SKILLS_PUSH, "https://example.invalid/other.git"]),
+    ],
+    ids=["multiple-fetch", "wrong-push", "wrong-fetch", "multiple-push"],
+)
+def test_skills_checkout_preserves_unexpected_remotes(
+    home: Path, checkout: Path, fetch: list[str], push: list[str]
+) -> None:
+    git(home, "clone", SKILLS_FETCH, str(checkout))
+    git(checkout, "config", "--unset-all", "remote.origin.url")
+    for key, urls in (("url", fetch), ("pushurl", push)):
+        for url in urls:
+            git(checkout, "config", "--add", f"remote.origin.{key}", url)
+    previous = (checkout / ".git/config").read_bytes()
+    with pytest.raises(subprocess.CalledProcessError):
+        apply(home)
+    assert (checkout / ".git/config").read_bytes() == previous
+    assert not (home / ".gemini/config/plugins.json").exists()
+
+
+@pytest.mark.usefixtures("checkout")
+def test_work_skips_personal_harnesses(home: Path) -> None:
+    apply(home, work=True)
+    assert {path.name for path in home.iterdir()} == {".claude", ".claude-personal", ".codex"}
+
+
+@pytest.mark.parametrize(
+    ("legacy", "reason"),
+    [
+        ('sandbox_mode = "read-only"', "sandbox_mode"),
+        ("[sandbox_workspace_write]\nnetwork_access = false", "sandbox_workspace_write"),
+        ('auto_review = "oops"', "auto_review"),
+        ('permissions = "oops"', "permissions"),
+        ("[permissions]\ncurrent-workspace = false", "permissions.current-workspace"),
+        (
+            "[permissions.current-workspace]\nfilesystem = []",
+            "permissions.current-workspace.filesystem",
+        ),
+    ],
+)
+def test_incompatible_config_stops_migration_without_changes(
+    home: Path, legacy: str, reason: str, capfd: pytest.CaptureFixture[str]
+) -> None:
+    target = home / ".codex/config.toml"
+    target.parent.mkdir()
+    target.write_text(legacy)
+    with pytest.raises(subprocess.CalledProcessError):
+        apply(home)
+    error = capfd.readouterr().err
+    assert "modify_private_config.toml:" in error
+    assert reason in error
+    assert "Traceback" not in error
+    assert target.read_text() == legacy
+
+
+@pytest.mark.parametrize("sibling", [False, True])
+def test_codex_retires_only_the_previous_reviewer_snapshot(home: Path, *, sibling: bool) -> None:
+    # Exercise the migration without keeping a second copy of the obsolete policy.
+    script = home.parent / "managed/private_dot_codex/modify_private_config.toml"
+    digest = hashlib.sha256(b"example snapshot").hexdigest()
+    previous = "d015d408247b5fa81964d636a4aba413f902b4fdb1fa6487a7f0ac2fc7ffaca4"
+    script.write_text(script.read_text().replace(previous, digest))
+    target = home / ".codex/config.toml"
+    target.parent.mkdir()
+    target.write_text(
+        '[auto_review]\npolicy = "example snapshot"\n' + ("other = true\n" if sibling else "")
+    )
+    apply(home)
+    result = tomllib.loads(target.read_text())
+    if sibling:
+        assert result["auto_review"] == {"other": True}
+    else:
+        assert "auto_review" not in result
+
+
+def test_codex_keeps_interleaved_plugin_and_permission_settings(home: Path) -> None:
+    target = home / ".codex/config.toml"
+    target.parent.mkdir()
+    target.write_text(
+        '[plugins."writing@0xa3b-marketplace"]\nenabled = false # local\n'
+        '[permissions.current-workspace.filesystem]\n"~/.local/share" = "write"\n'
+        '"~/.local/state" = "read"\n"~/.netrc" = "deny"\n'
+        '[projects."/example"]\ntrust_level = "trusted"\n'
+        '[plugins."custom@example"]\nenabled = true\n'
+        '[permissions.current-workspace.network.domains]\n"example.org" = "deny"\n'
+    )
+    apply(home)
+    text = target.read_text()
+    result = tomllib.loads(text)
+    assert result["plugins"]["writing@0xa3b-marketplace"]["enabled"] is False
+    assert "# local" in text
+    assert result["plugins"]["custom@example"]["enabled"] is True
+    assert result["projects"]["/example"]["trust_level"] == "trusted"
+    profile = result["permissions"]["current-workspace"]
+    assert profile["network"]["domains"]["example.org"] == "deny"
+    assert "~/.local/share" not in profile["filesystem"]
+    assert profile["filesystem"]["~/.local/state"] == "read"
+    assert profile["filesystem"]["~/.netrc"] == "deny"
+    apply(home)
+    assert target.read_text() == text

@@ -1,0 +1,99 @@
+#!/usr/bin/env -S uv run --quiet --script
+# vim: set filetype=python :
+#
+# /// script
+# requires-python = ">=3.15,<3.16"
+# dependencies = ["tomlkit<0.16"]
+# ///
+"""Migrate known Codex settings and apply defaults before the composed account policy."""
+
+import hashlib
+import os
+import sys
+from collections.abc import MutableMapping
+from pathlib import Path
+from typing import cast
+
+import tomlkit
+from tomlkit.exceptions import TOMLKitError
+
+
+def add_helper_path() -> None:
+    """Add the repo helper library to sys.path."""
+    source = os.environ.get("CHEZMOI_SOURCE_DIR", "")
+    if not source:
+        sys.exit("modify_private_config.toml: CHEZMOI_SOURCE_DIR is not set")
+    sys.path.insert(0, str(Path(source).parent / "tools"))
+
+
+add_helper_path()
+
+from chezmoi_modify.exceptions import ChezmoiModifyError
+from chezmoi_modify.source import read_overlay_directory, read_source_template_text
+from chezmoi_modify.toml import coalesce_toml_tables, compose_toml_overlays, merge_toml_overlay
+
+# SHA-256 of the parsed policy in the former dot_codex/config.default.toml. Only that
+# exact snapshot should yield to Codex's built-in reviewer. Retire this check once
+# every machine that copied the former overlay has migrated.
+OLD_POLICY = "d015d408247b5fa81964d636a4aba413f902b4fdb1fa6487a7f0ac2fc7ffaca4"
+
+
+def table_at(
+    document: MutableMapping[str, object], *path: str
+) -> MutableMapping[str, object]:
+    """Find an optional Codex table, reporting invalid values without printing them."""
+    table = document
+    for index, name in enumerate(path, start=1):
+        table = table.get(name, {})
+        if not isinstance(table, MutableMapping):
+            msg = f"expected a table at {'.'.join(path[:index])}"
+            raise ChezmoiModifyError(msg)
+    return cast(MutableMapping[str, object], table)
+
+
+def migrate(live: str) -> str:
+    """Retire the old snapshot and broad grants that merging leaves behind."""
+    document = tomlkit.parse(live)
+    if "sandbox_mode" in document or "sandbox_workspace_write" in document:
+        msg = "Migrate sandbox_mode and sandbox_workspace_write before using profiles."
+        raise ChezmoiModifyError(msg)
+    review = table_at(document, "auto_review")
+    policy = review.get("policy")
+    if isinstance(policy, str) and hashlib.sha256(policy.encode()).hexdigest() == OLD_POLICY:
+        del review["policy"]
+        if not review:
+            del document["auto_review"]
+    elif isinstance(policy, str) and policy.strip():
+        print(
+            "warning: preserving auto_review.policy, which replaces Codex's built-in policy",
+            file=sys.stderr,
+        )
+
+    paths = table_at(document, "permissions", "current-workspace", "filesystem")
+    for path in ("~/.local/share", "~/.local/state"):
+        if paths.get(path) == "write":
+            del paths[path]
+    return tomlkit.dumps(document)
+
+
+def main() -> None:
+    """Compose account settings in source order as in docs/adr/0002."""
+    script = os.environ.get("CHEZMOI_SOURCE_FILE", "")
+    if not script:
+        sys.exit("modify_private_config.toml: CHEZMOI_SOURCE_FILE is not set")
+    defaults = read_source_template_text("private_dot_codex/config.default.toml.tmpl")
+    managed = compose_toml_overlays(read_overlay_directory(script))
+    # Codex appends entries for new plugins and projects at the end of the file.
+    sections = set(tomlkit.parse(defaults)) | set(tomlkit.parse(managed)) | {"auto_review"}
+    live = coalesce_toml_tables(sys.stdin.read(), sections).text
+    result = merge_toml_overlay(migrate(live), managed, defaults=defaults)
+    for diagnostic in result.diagnostics:
+        print(f"{diagnostic.severity}: {diagnostic.message}", file=sys.stderr)
+    sys.stdout.write(result.text)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ChezmoiModifyError, TOMLKitError) as error:
+        sys.exit(f"modify_private_config.toml: {error}")

@@ -1,0 +1,50 @@
+#:schema https://developers.openai.com/codex/config-schema.json
+#:tombi schema.strict = false
+
+web_search = "cached"
+# A local policy replaces the built-in review policy in full.
+approvals_reviewer = "auto_review"
+approval_policy = "on-request"
+allow_login_shell = true
+project_doc_max_bytes = 65536
+
+[features]
+network_proxy = true
+
+[permissions.current-workspace]
+description = "Allows writes in the current workspace and common cache and local state directories, with network access limited to approved domains."
+extends = ":workspace"
+
+[permissions.current-workspace.filesystem]
+# Codex preserves read denies even after approval. Let tools load their own credentials.
+# Keep pnpm lock directories writable without granting access to other runtime sockets.
+{{ range includeTemplate "agents/writable-paths.json" . | fromJson -}}
+{{ . | quote }} = "write"
+{{ end -}}
+"~/.local/state/mise/trusted-configs" = "read"
+
+[permissions.current-workspace.network]
+enabled = true
+enable_socks5 = false
+enable_socks5_udp = false
+
+[permissions.current-workspace.network.domains]
+# Allow openai domains to reference official documentation
+"chatgpt.com" = "allow"
+"api.openai.com" = "allow"
+"developers.openai.com" = "allow"
+"platform.openai.com" = "allow"
+"learn.chatgpt.com" = "allow"
+
+# Allow package managers to run inside the sandbox
+"registry.npmjs.org" = "allow"
+"pypi.org" = "allow"
+"files.pythonhosted.org" = "allow"
+"release-assets.githubusercontent.com" = "allow"
+"mise-versions.jdx.dev" = "allow"
+"nodejs.org" = "allow"
+"dl.google.com" = "allow"
+"static.rust-lang.org" = "allow"
+
+# Keep GitHub and Notion service hosts unlisted: scripts and subprocesses must encounter
+# network review even when their invocation does not match a CLI prefix rule.

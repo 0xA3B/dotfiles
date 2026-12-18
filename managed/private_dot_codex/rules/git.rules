@@ -43,7 +43,7 @@ prefix_rule(
     decision = "allow",
     justification = "Allow staging workflows that need to write repository metadata outside the sandbox.",
     match = [
-        "git add managed/dot_codex/rules/git.rules",
+        "git add managed/private_dot_codex/rules/git.rules",
     ],
     not_match = [
         "git push origin main",

@@ -1,6 +1,6 @@
 # Codex Rules Instructions
 
-These instructions apply to the managed source rules under `managed/dot_codex/rules/`.
+These instructions apply to the managed source rules under `managed/private_dot_codex/rules/`.
 
 ## Purpose
 
@@ -26,8 +26,9 @@ These instructions apply to the managed source rules under `managed/dot_codex/ru
   `pnpm exec`, `uv run` without added dependencies, and `mise run` unmatched.
 - Use `allow` only when every invocation matched by the prefix may run outside the sandbox without
   review. Add narrower overlapping `prompt` or `forbidden` rules for exceptional forms.
-- Use `forbidden` for command prefixes that must never run. Put contextual denials, including unsafe
-  flags that can appear at arbitrary argv positions, in the automatic-review policy.
+- Use `forbidden` for command prefixes that must never run. Use `prompt` for the broader command
+  when unsafe flags can appear at arbitrary positions. With auto-review enabled, the reviewer
+  evaluates eligible prompts. A prefix cannot guarantee a denial in other positions.
 - When decisions overlap, rely on Codex's `forbidden` over `prompt` over `allow` precedence and add
   examples that prove the intended result.
 - Remember that `pattern` matches argv positions exactly. If a command should also work with leading
@@ -65,10 +66,10 @@ These instructions apply to the managed source rules under `managed/dot_codex/ru
 - Example:
 
 ```fish
-codex execpolicy check --pretty --rules managed/dot_codex/rules/git.rules -- git status
-codex execpolicy check --pretty --rules managed/dot_codex/rules/git.rules -- git add README.md
-codex execpolicy check --pretty --rules managed/dot_codex/rules/git.rules -- git commit -m test
-codex execpolicy check --pretty --rules managed/dot_codex/rules/gh.rules -- gh auth status --show-token
+codex execpolicy check --pretty --rules managed/private_dot_codex/rules/git.rules -- git status
+codex execpolicy check --pretty --rules managed/private_dot_codex/rules/git.rules -- git add README.md
+codex execpolicy check --pretty --rules managed/private_dot_codex/rules/git.rules -- git commit -m test
+codex execpolicy check --pretty --rules managed/private_dot_codex/rules/gh.rules -- gh auth status --show-token
 ```
 
 - If you changed multiple rule files, run at least one representative `codex execpolicy check`

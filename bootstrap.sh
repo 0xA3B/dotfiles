@@ -58,6 +58,7 @@ export UV_PYTHON_DOWNLOADS=manual
 # The after scripts run tools that mise installs during the apply; its shims put them on PATH.
 export PATH="${HOME}/.local/share/mise/shims:${PATH}"
 
+# On personal machines, run_onchange_before_05-skills-checkout.sh also sets up the skills repo.
 if [ -d "${source_dir}/.git" ]; then
   log "Pulling and applying the dotfiles"
   mise exec "python@${python_version}" uv@latest -- chezmoi update --init

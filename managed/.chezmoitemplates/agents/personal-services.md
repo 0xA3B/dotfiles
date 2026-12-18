@@ -1,7 +1,7 @@
-# Personal services
-
 ## GitHub
 
+- Treat repositories under `~/Code/personal/`, the dotfiles repository, and remotes owned by `0xA3B`
+  as personal scope. If path and remote disagree, verify ownership before writes.
 - Use the `0xA3B` account for GitHub operations. Use each repository's configured remote URL as-is,
   and change the active `gh` account only when the user asks.
 

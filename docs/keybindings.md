@@ -275,8 +275,8 @@ Trial each group independently. Start with navigation and leave shell and CLI se
    [Codex CLI](https://developers.openai.com/codex/config-reference/), trial
    `tui.keymap.composer.submit`, `tui.keymap.editor.insert_newline` and
    `tui.keymap.global.open_external_editor` together. The
-   [Default overlay](../managed/dot_codex/config.default.toml) already supplies a desktop
-   preference. It does not configure the CLI or replace existing values. Use
+   [Default overlay](../managed/private_dot_codex/config.default.toml.tmpl) already supplies a
+   desktop preference. It does not configure the CLI or replace existing values. Use
    [T3 Code's settings](https://github.com/pingdotgg/t3code/blob/main/docs/user/keybindings.md) for
    its send preference. The dotfiles install T3 Code but do not manage its bindings.
 

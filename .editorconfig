@@ -17,7 +17,10 @@ binary_next_line = true
 [*.{py,pyi}]
 indent_size = 4
 
-[*.toml]
+[*.{toml,toml.tmpl}]
+indent_size = 4
+
+[managed/private_dot_*/**/modify_private_settings.json.tmpl]
 indent_size = 4
 
 [*.fish]
@@ -35,10 +38,10 @@ shell_variant = bash
 [*.zsh]
 shell_variant = zsh
 
-[*.{md,markdown}]
+[*.{md,markdown,md.tmpl}]
 trim_trailing_whitespace = false
 
-[managed/dot_codex/rules/*.{rules,rules.tmpl}]
+[managed/private_dot_codex/rules/*.{rules,rules.tmpl}]
 indent_size = 4
 
 [managed/dot_gitconfig*]

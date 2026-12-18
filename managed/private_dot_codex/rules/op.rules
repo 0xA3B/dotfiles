@@ -14,7 +14,7 @@ prefix_rule(
 prefix_rule(
     pattern = ["opsvc"],
     decision = "prompt",
-    justification = "Review 1Password service-account commands that need Automation vault credentials or execution outside the sandbox.",
+    justification = "Review 1Password service-account commands that need vault credentials or execution outside the sandbox.",
     match = ["opsvc --version", "opsvc whoami", "opsvc run -- env"],
     not_match = ["op whoami", "git status"],
 )

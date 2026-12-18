@@ -7,17 +7,12 @@ More specific `AGENTS.md` files retain implementation details for their director
 
 - Treat `*.managed.*` and `*.managed` overlays as authoritative for the keys or settings they
   contain.
-- Treat `*.default.*` and `*.default` overlays as bootstrap values that fill missing keys without
-  changing existing live values. Treat `*.default.md` as a whole-file default: create its target
-  only when absent, and never merge into or rewrite an existing instruction file. Keep a default
-  overlay ignored permanently; its adjacent modify script must read it from source state and
-  implement and test that merge order.
-- Use templates to select configuration by machine or environment. Use a default overlay when the
-  same key may drift after bootstrap; a work-machine check and a default overlay solve different
-  problems.
-- For Codex, keep marketplace sources and machine-independent enforcement settings managed. Keep
-  environment-specific policy text, model choices, shell integration, plugin enablement, and
-  user-selectable UI preferences as defaults.
+- Keep each Default overlay source-only. Its Modify script fills missing keys before applying the
+  Managed overlay. Manage user instructions as whole files so updates reach existing machines.
+- Use templates to select settings by machine or account. Use a Default overlay for settings users
+  can change after bootstrap.
+- For Codex, manage marketplace sources and machine-independent enforcement settings. Supply model
+  choices, shell integration, plugin enablement, and UI preferences through the Default overlay.
 - For Claude, manage every setting, including model choices, plugin enablement, and UI preferences,
   so every machine starts each session with the same settings. To change a default, edit its
   overlay: the next apply reverts what slash commands write to the live file, and the user changes a
@@ -29,46 +24,62 @@ More specific `AGENTS.md` files retain implementation details for their director
   directory. With `.chezmoiroot`, `CHEZMOI_SOURCE_DIR` resolves to `managed/`, so the repository
   root is its parent.
 
-## Reference Agent Configuration
+## Agent configuration
 
-- [`private_dot_claude`](private_dot_claude) and [`dot_codex`](dot_codex) contain public-safe agent
-  configuration. Their overlays, including `AGENTS.default.md`, remain permanently source-only.
-  Future adjacent modify scripts must read those overlays directly from source state.
+- Edit [shared instructions](.chezmoitemplates/agents/user.md) for guidance that every harness can
+  follow. Keep shell, sandbox, and delegation mechanics in each harness's template.
+  [Personal services](.chezmoitemplates/agents/personal-services.md) apply only to personal
+  accounts. Keep source guidance ignored and allow only the specific user targets in
+  [the ignore template](.chezmoiignore.tmpl).
+- Claude and Codex share [writable tool directories](.chezmoitemplates/agents/writable-paths.json).
+  Keep pnpm lock directories narrow because other tools keep sockets under the same runtime root.
+  Keep credential read denies in Claude and Antigravity's native settings. Leave them out of the
+  Codex baseline because even approved commands cannot read denied paths to authenticate.
 - Claude settings come from the `settings.json.d` overlay directories in
   [`private_dot_claude`](private_dot_claude) and
-  [`private_dot_claude-personal`](private_dot_claude-personal), whose one-line `.tmpl` overlays
-  render [`claude/settings/core.jsonc`](.chezmoitemplates/claude/settings/core.jsonc) for every
-  account and [`claude/settings/personal.jsonc`](.chezmoitemplates/claude/settings/personal.jsonc)
-  for the personal account. Put a setting in `core.jsonc` only when every account on every machine
-  uses the same value, and write the account's own config directory as `{{ .claudeDir }}`. The work
-  source supplies the work account's settings and the personal account's work-machine guard rules in
-  the same overlay directories; keep both out of this repository.
+  [`private_dot_claude-personal`](private_dot_claude-personal), whose `.tmpl` overlays render
+  [`claude/settings/core.jsonc`](.chezmoitemplates/claude/settings/core.jsonc) for every account and
+  [`claude/settings/personal.jsonc`](.chezmoitemplates/claude/settings/personal.jsonc) for the
+  personal account. Put a setting in `core.jsonc` only when every account on every machine uses the
+  same value, and write the account's own config directory as `{{ .claudeDir }}`. The work source
+  supplies the work account's settings and the personal account's work-machine guard rules in the
+  same overlay directories; keep both out of this repository.
 - Claude user instructions materialize as whole files through `chezmoi apply`.
   [`claude/user.md`](.chezmoitemplates/claude/user.md) renders to `CLAUDE.md` for every Claude
-  account, and [`claude/personal-services.md`](.chezmoitemplates/claude/personal-services.md)
+  account, and [`agents/personal-services.md`](.chezmoitemplates/agents/personal-services.md)
   renders to `rules/personal-services.md` for the personal account only. The personal account's
   config directory is `~/.claude-personal` on work machines and `~/.claude` elsewhere;
-  `.chezmoiignore.tmpl` selects targets by `work_machine`. Edit the templates; the one-line `.tmpl`
-  targets under `private_dot_claude` and `private_dot_claude-personal` only render them.
+  `.chezmoiignore.tmpl` selects targets by `work_machine`. Edit shared text in the templates so both
+  Claude accounts receive the change.
 - Claude keybindings materialize the same way:
   [`claude/keybindings.json`](.chezmoitemplates/claude/keybindings.json) renders to
   `keybindings.json` for every Claude account. Its `meta+enter` binding depends on the `cmd+enter`
   keybind in [`dot_config/ghostty/config`](dot_config/ghostty/config); change them together.
-- Keep `claude/user.md` true for both accounts on every machine, and `claude/personal-services.md`
-  true for the personal account on every machine. Keep machine- and account-specific guidance in
-  rule files outside this repository.
-- Edit `dot_codex/AGENTS.default.md` and the Claude templates independently. Their overlapping
-  sections may drift until the user asks to reconcile them.
-- The two harnesses review package-manager commands differently on purpose. Codex routes them to
-  approval through `dot_codex/rules/package-managers.rules`. Claude keeps them sandboxed, where
-  server-side auto-mode review covers every sandboxed command. `sandbox.excludedCommands` in
+- The Codex [Modify script](private_dot_codex/modify_private_config.toml) reads the
+  [Default overlay](private_dot_codex/config.default.toml.tmpl) and the
+  [Overlay directory](private_dot_codex/config.toml.d). Use the built-in reviewer. A local
+  `auto_review.policy` replaces its policy in full. Put deterministic decisions in
+  [Codex rules](private_dot_codex/rules).
+- Codex's `ntn` and 1Password rules require review or deny credential disclosure on every machine.
+  They grant no access. Keep account selection and vault instructions in
+  [personal services](.chezmoitemplates/agents/personal-services.md).
+- Create Antigravity's [skills](private_dot_gemini/private_config/create_private_skills.json) and
+  [plugin](private_dot_gemini/private_config/create_private_plugins.json.tmpl) manifests only when
+  missing. Point the plugin manifest at the personal
+  [skills checkout](run_onchange_before_05-skills-checkout.sh). Keep checkout setup independent of
+  the harnesses that consume it. Preserve local branches and edits.
+- Only Claude has a separate personal account on work machines. Gate personal Codex settings,
+  Antigravity, and T3 Code on `work_machine`. The
+  [personal settings Modify script](.chezmoitemplates/modify_personal_settings.py) adds restrictions
+  to existing arrays. Keep allow lists out of it because removing an entry from the source leaves it
+  in place on existing machines.
+- Claude and Codex review package-manager commands differently on purpose. Codex routes them to
+  approval through `private_dot_codex/rules/package-managers.rules`. Claude keeps them sandboxed,
+  where server-side auto-mode review covers every sandboxed command. `sandbox.excludedCommands` in
   `claude/settings/core.jsonc` lists only commands that need what the sandbox withholds: commit
   signing, SSH remotes, or credentials outside it. The package registries and GitHub hosts in its
   `allowedDomains` rely on that server-side review; where review runs locally, remove them so the
   per-command host review fires.
-- Codex `.rules` files under `dot_codex/rules/` materialize through `chezmoi apply`. Treat edits to
-  those files as active configuration changes; editing an ignored overlay does not change the
-  corresponding live configuration.
 
 ## Shell Conventions
 

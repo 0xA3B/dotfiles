@@ -1,0 +1,31 @@
+prefix_rule(
+    pattern = ["mise", "trust"],
+    decision = "prompt",
+    justification = "Review trust changes before a project config can execute code.",
+    match = ["mise trust", "mise trust ./mise.toml"],
+    not_match = ["mise run check", "mise config"],
+)
+
+prefix_rule(
+    pattern = ["direnv", "allow"],
+    decision = "prompt",
+    justification = "Review trust before direnv loads a project's environment.",
+    match = ["direnv allow", "direnv allow ."],
+    not_match = ["direnv status", "direnv deny"],
+)
+
+prefix_rule(
+    pattern = ["pnpm", "approve-builds"],
+    decision = "prompt",
+    justification = "Review which dependencies may run install scripts.",
+    match = ["pnpm approve-builds", "pnpm approve-builds --global"],
+    not_match = ["pnpm run build"],
+)
+
+prefix_rule(
+    pattern = ["sudo"],
+    decision = "prompt",
+    justification = "Review commands that request elevated privileges.",
+    match = ["sudo -n true", "sudo -v"],
+    not_match = ["true"],
+)

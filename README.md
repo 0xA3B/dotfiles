@@ -24,7 +24,19 @@ before the apply installs it. The apply also installs the packages in the [Brewf
 the tools in the mise config, creates the `~/Code` directories, writes `~/.ssh/config`, and sets the
 managed macOS user defaults.
 
-After the apply, the script:
+On personal machines,
+[chezmoi sets up the skills checkout](managed/run_onchange_before_05-skills-checkout.sh) as part of
+the first apply, including when you skip `bootstrap.sh`. It clones
+[0xA3B/skills](https://github.com/0xA3B/skills) into `~/Code/personal/open-source/skills` if
+missing. Like the dotfiles checkout, it fetches over HTTPS and pushes over SSH. For an existing
+checkout the script checks both origin URLs before adjusting them. It accepts
+`https://github.com/0xA3B/skills`, `git@github.com:0xA3B/skills`, or
+`ssh://git@github.com/0xA3B/skills` with an optional `.git` suffix. Case must match exactly. The
+script never pulls, switches branches, or overwrites edits. A failed clone, an unexpected checkout,
+or multiple fetch or push URLs stop the apply before chezmoi writes the plugin path or other
+dotfiles. Fix the checkout or connection and rerun the apply.
+
+After the apply, `bootstrap.sh` does the following:
 
 - Adds Homebrew's fish and zsh to `/etc/shells` and makes fish the login shell.
 - Removes GarageBand, iMovie, and Keynote. macOS can block the removal if Terminal lacks App
@@ -154,6 +166,76 @@ check only that checkout. The `:::` separates the two mise tasks.
 ```sh
 mise run format:check ::: lint
 ```
+
+## Coding Agents
+
+Claude Code, Codex, and Antigravity share
+[user instructions](managed/.chezmoitemplates/agents/user.md). Edit that template to change the
+baseline. Work accounts omit
+[personal services](managed/.chezmoitemplates/agents/personal-services.md). Only Claude has a
+second, personal account on a work machine.
+
+Before the first apply on an existing machine, prepare the following settings.
+
+1. For **each active Secondary source**, add `private_dot_codex/config.toml.d/` under its chezmoi
+   source root. Commit a hidden `.keep` if there are no work settings. Ignore `.codex/config.toml.d`
+   and its contents in that source. The Primary source reads the
+   [Overlay directory](docs/adr/0002-primary-source-composes-overlay-directories.md) and fails if
+   any active source lacks it. Move any settings from a Secondary source's `.codex/config.toml` into
+   that directory. Keep the Primary source as the sole writer of `.codex/config.toml`,
+   `.codex/AGENTS.md` and the rule files it supplies. Give additional work rules unique filenames.
+   Claude registers the public GitHub marketplace for every account. Codex registers it only on
+   personal machines. If a Secondary source enables those plugins for Codex at work, include the
+   [`marketplaces.0xa3b-marketplace` table](managed/private_dot_codex/config.toml.d/20-personal.toml.tmpl)
+   in that source's Codex Overlay directory.
+2. If you use legacy Codex `sandbox_mode` or `sandbox_workspace_write` settings, migrate their
+   restrictions to [permission profiles](https://developers.openai.com/codex/permissions/) before
+   running a diff or apply. The Modify script checks the top level of the user file. Also check
+   other loaded files, the selected profile and CLI flags. A legacy sandbox selection can override
+   the permission profile and its filesystem and network restrictions.
+3. The diff can show private values. Review it in a private terminal. If you use a Secondary source,
+   run `dotfiles diff`. Otherwise run `chezmoi diff`. Save any local changes to `~/.codex/AGENTS.md`
+   and `~/.gemini/AGENTS.md` you want to keep before accepting the whole-file replacements. A
+   nonempty `~/.codex/AGENTS.override.md` takes precedence over the shared instructions.
+4. If you use a Secondary source, run `dotfiles apply`. Otherwise run `chezmoi apply`. Restart open
+   coding agent sessions.
+
+Codex keeps explicit model, plugin and UI choices. The Default overlay restores missing keys. To
+disable a default plugin permanently, set `enabled = false` in its table.
+
+The [Modify script](managed/private_dot_codex/modify_private_config.toml) retires the last tracked
+reviewer snapshot and broad write grants to `~/.local/share` and `~/.local/state` in
+`current-workspace`. It preserves other profiles, including an old `home-workspace` profile if
+present. That profile grants writes across the home directory. Review it before selecting it.
+
+If chezmoi warns about `auto_review.policy`, an older snapshot or a custom
+[reviewer policy](https://developers.openai.com/codex/config-reference/) still replaces Codex's
+built-in policy. Remove that key to use the built-in reviewer.
+
+Codex's `current-workspace` limits writes. Commands can read files outside the workspace, including
+credentials. [Auto-review](https://developers.openai.com/codex/agent-approvals-security/) checks
+only actions that require approval. An ordinary read can run without review. The baseline lets tools
+load their own credentials because Codex enforces read denies even after escalation. Existing local
+denies and restrictions from a Secondary source still apply.
+
+On personal machines T3 Code defaults new threads to Auto. Project and thread overrides still apply.
+[T3's workspace sandbox](https://github.com/pingdotgg/t3code/issues/13987) can replace Codex's
+selected permission profile. Use the standalone CLI when you need that exact profile. T3 reads
+Antigravity's global instructions but uses its own provider settings. The Antigravity CLI's
+permission lists retain local entries, so remove obsolete entries from
+`~/.gemini/antigravity-cli/settings.json` too.
+
+Keep portable skills under `~/.agents/skills/`. On personal machines chezmoi creates
+[`~/.gemini/config/skills.json`](managed/private_dot_gemini/private_config/create_private_skills.json)
+for [T3 Code discovery](https://t3.codes/docs/providers-antigravity) only when missing. If you
+already have a skills manifest, check whether it lists that directory.
+
+Claude Code and Codex use GitHub for the personal plugin marketplace. Antigravity loads plugins
+directly from `~/Code/personal/open-source/skills/plugins/`, including local edits. Update the
+[skills checkout](#set-up-a-new-mac) yourself. Chezmoi creates
+[`~/.gemini/config/plugins.json`](managed/private_dot_gemini/private_config/create_private_plugins.json.tmpl)
+only when missing. If you already have one, keep the checkout's absolute `plugins/` path in
+`entries`.
 
 ## Homebrew
 
