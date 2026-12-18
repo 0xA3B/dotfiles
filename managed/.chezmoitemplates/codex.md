@@ -12,9 +12,10 @@
   outside the sandbox.
 - For service CLIs such as `gh`, when commands require network or protected credential access,
   request escalation on the first attempt. Local help, version, and completion generation do not
-  inherently need it. Keep service API hosts off the sandbox network allowlist so scripts and
-  subprocesses also encounter network review. Prefer task-scoped approval over persistent domain
-  allowances.
+  inherently need it.
+- The sandbox allows `github.com` and `api.github.com` so mise can resolve releases. Requests to
+  those hosts alone do not trigger auto-review. Keep other service APIs such as Notion off the
+  allowlist and request task-scoped approval for access.
 - When a command needs `opsvc` (or `op`), request execution outside the sandbox on the first
   attempt.
 - When invoking Claude Code, request escalation on the first attempt and run it non-interactively
