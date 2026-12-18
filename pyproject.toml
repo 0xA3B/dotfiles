@@ -148,13 +148,13 @@ extra-paths = ["tools"]
 all = "error"
 
 # List the Python files under managed/ by path, so ty checks the scripts whose names lack a Python
-# suffix. Modify templates that only include modify_jsonc_overlay_directory.py are not Python until
+# suffix. Modify templates that only include modify_claude_settings.py are not Python until
 # chezmoi renders them.
 [tool.ty.src]
 include = [
     "tools",
     "tests",
-    "managed/.chezmoitemplates/modify_jsonc_overlay_directory.py",
+    "managed/.chezmoitemplates/modify_claude_settings.py",
     "managed/.chezmoitemplates/modify_personal_settings.py",
     "managed/dot_config/uv/modify_uv.toml",
     "managed/private_dot_codex/modify_private_config.toml",

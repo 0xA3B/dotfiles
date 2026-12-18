@@ -49,6 +49,31 @@ def test_jsonc_overlay_replaces_arrays() -> None:
     assert json.loads(result.text)["editor.rulers"] == [100]
 
 
+def test_only_selected_array_paths_retain_local_entries() -> None:
+    live = '{"a":{"b":[{"id":2},{"id":1}]},"a.b":[1],"other":{"b":[1],"a":{"b":[1]}}}'
+    managed = '{"a":{"b":[{"id":1},{"id":3},{"id":3}]},"a.b":[2],"other":{"b":[2],"a":{"b":[2]}}}'
+    paths = [("a", "b")]
+    result = merge_jsonc_overlay(live, managed, merge_array_paths=paths)
+    assert json.loads(result.text) == {
+        "a": {"b": [{"id": 2}, {"id": 1}, {"id": 3}]},
+        "a.b": [2],
+        "other": {"b": [2], "a": {"b": [2]}},
+    }
+    assert result.diagnostics == ()
+    assert merge_jsonc_overlay(result.text, managed, merge_array_paths=paths) == result
+
+
+@pytest.mark.parametrize(
+    "live",
+    ['{"a":{"c":1}}', '{"a":{"b":null,"c":1}}', '{"a":{"b":{},"c":1}}'],
+    ids=["missing", "null", "object"],
+)
+def test_selected_array_installs_when_live_value_is_not_a_list(live: str) -> None:
+    result = merge_jsonc_overlay(live, '{"a":{"b":[2]}}', merge_array_paths=[("a", "b")])
+    assert json.loads(result.text) == {"a": {"b": [2], "c": 1}}
+    assert result.diagnostics == ()
+
+
 def test_jsonc_overlay_accepts_comments_trailing_commas_and_comment_markers_in_strings() -> None:
     live = dedent(
         """\

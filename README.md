@@ -199,15 +199,24 @@ Before the first apply on an existing machine, prepare the following settings.
    run `dotfiles diff`. Otherwise run `chezmoi diff`. Save any local changes to `~/.codex/AGENTS.md`
    and `~/.gemini/AGENTS.md` you want to keep before accepting the whole-file replacements. A
    nonempty `~/.codex/AGENTS.override.md` takes precedence over the shared instructions.
-4. If you use a Secondary source, run `dotfiles apply`. Otherwise run `chezmoi apply`. Restart open
+4. Claude keybindings stay local. If an earlier apply installed custom Enter bindings,
+   [remove the old Enter pair](docs/keybindings.md#shells-and-ai-prompts) to restore Claude's
+   defaults.
+5. If you use a Secondary source, run `dotfiles apply`. Otherwise run `chezmoi apply`. Restart open
    coding agent sessions.
 
-The Codex overlays own every key they set, as Claude's overlays do. Each apply reverts a change you
-make to one of those keys in the Codex app, so change the overlay instead. Keys that no overlay
-sets, such as `model`, keep their local values. The overlays also own the `current-workspace`
-network domain list, so each apply removes domains that only the live file lists. Claude Code and
-Codex allow the same [shared domains](managed/.chezmoitemplates/agents/allowed-domains.json). Codex
-adds only the OpenAI documentation hosts.
+Each apply restores the settings Claude's overlays specify, including permission and sandbox arrays.
+This removes local-only grants. For `hooks.SessionStart`, the
+[Modify script](managed/.chezmoitemplates/modify_claude_settings.py) keeps local groups, including
+Orca's, and appends missing groups from the overlays. To retire a managed `SessionStart` hook,
+remove it from the overlay and each account's live `settings.json`.
+
+The Codex overlays own every key they set. Each apply reverts a change you make to one of those keys
+in the Codex app, so change the overlay instead. Keys that no overlay sets, such as `model`, keep
+their local values. The overlays also own the `current-workspace` network domain list, so each apply
+removes domains that only the live file lists. Claude Code and Codex allow the same
+[shared domains](managed/.chezmoitemplates/agents/allowed-domains.json). Codex adds only the OpenAI
+documentation hosts.
 
 The [Modify script](managed/private_dot_codex/modify_private_config.toml) removes broad write grants
 to `~/.local/share` and `~/.local/state` in `current-workspace`. It preserves other profiles,

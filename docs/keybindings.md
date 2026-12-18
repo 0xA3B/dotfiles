@@ -75,8 +75,7 @@ that focus stays there. `Ctrl+Cmd+H` returns to A. In a tmux window, the same ex
 alongside Rex's built-ins. It disables wrapping for the four new focus keys. The built-in
 Option-Command arrows keep their native behavior. The
 [Lua handler](https://www.superlogical.com/rex/docs/customize/keyboard-shortcuts) consumes
-`Cmd+Enter` during the trial so a habitual press neither splits a pane nor submits a prompt. Ghostty
-and the CLIs keep their existing submission settings.
+`Cmd+Enter` during the trial so a habitual press neither splits a pane nor submits a prompt.
 
 On Mac, chezmoi installs
 [Rex's configuration](https://www.superlogical.com/rex/docs/customize/config) at
@@ -223,26 +222,37 @@ Normal mode. In an integrated terminal, `Ctrl+W` must reach the running program.
 
 ## Shells and AI prompts
 
-**Deferred.** These are candidates for a later trial. Keep existing CLI submission settings during
-the navigation trial. In Rex, verify the CLI's existing submit shortcut on a disposable draft before
-relying on it. Ghostty's Command-Enter translation applies only in Ghostty.
+Claude Code keybindings stay local so integrations such as Orca can install their own shortcuts.
+After Ghostty reloads, `Cmd+Enter` returns to its default fullscreen toggle on macOS. Existing
+Claude bindings still make `Enter` insert a newline until you remove them.
+
+To restore Claude's defaults, remove only `"enter": "chat:newline"` and
+`"meta+enter": "chat:submit"` from the `Chat` bindings in `~/.claude/keybindings.json` and, on work
+machines, in `~/.claude-personal/keybindings.json`. Delete the `Chat` block if that leaves it empty.
+
+The [tmux configuration](../managed/dot_config/tmux/tmux.conf.tmpl) enables extended keys so
+[Claude Code can recognize Shift+Enter](https://code.claude.com/docs/en/terminal-config) in Ghostty.
+After applying, reload tmux with `Ctrl+Space` then `R`, detach, reattach and restart Claude Code.
+Test on a disposable draft. Verify that `Shift+Enter` inserts a newline and `Enter` sends. `Ctrl+J`
+also inserts a newline.
+
+**Deferred.** The following shortcuts are candidates for a later trial.
 
 Keep typing literal, including spaces and `jj`. In fish, zsh, Claude Code chat and the Codex CLI
 composer, use **`Ctrl+X Ctrl+E`** for a long edit in the configured editor. Save and exit to review
 the draft. Only a separate action should run or send it. Keep `Ctrl+G` as an editor shortcut in the
 two AI CLIs and available for cancellation in shells.
 
-| Main input       | Enter                | Send         | Status                        |
-| ---------------- | -------------------- | ------------ | ----------------------------- |
-| fish / zsh       | Run complete command | Enter        | Keep                          |
-| Claude Code chat | Newline              | `Meta+Enter` | Configured                    |
-| Codex CLI        | Newline              | `Alt+Enter`  | Trial required                |
-| T3 Code          | Newline              | `Cmd+Enter`  | Choose “Cmd + Enter always”   |
-| Codex desktop    | Newline              | `Cmd+Enter`  | Core overlay sets `cmdAlways` |
+| Main input       | Enter                | Send          | Status                        |
+| ---------------- | -------------------- | ------------- | ----------------------------- |
+| fish / zsh       | Run complete command | Enter         | Keep                          |
+| Claude Code chat | Local setting        | Local setting | Unmanaged                     |
+| Codex CLI        | Newline              | `Alt+Enter`   | Trial required                |
+| T3 Code          | Newline              | `Cmd+Enter`   | Choose “Cmd + Enter always”   |
+| Codex desktop    | Newline              | `Cmd+Enter`   | Core overlay sets `cmdAlways` |
 
-Ghostty translates `Cmd+Enter` to Escape followed by carriage return. Test whether each CLI receives
-that as modified Enter, both directly and inside tmux. Over SSH or in an integrated terminal, test
-`Ctrl+X s` as a portable send alternative. If neither works, keep the client's existing Enter
+In Codex CLI, test `Alt+Enter` directly and inside tmux. Over SSH or in an integrated terminal, test
+`Ctrl+X s` as a portable send alternative. If neither works, keep Codex CLI's existing Enter
 behavior. Keep queue, steer, interrupt, completion and approval separate from ordinary draft
 submission.
 
@@ -269,9 +279,7 @@ Trial each group independently. Start with navigation and leave shell and CLI se
    replacing the last yank. Change `Y` from `yy` to `y$` alongside the other register changes.
 3. **Drafts (deferred).** Bind fish's `edit_command_buffer` and zsh's `edit-command-line`. Keep
    fish's `Ctrl+J` for forward-character and both shells' fzf shortcuts. Keep the
-   [Claude Code external editor shortcuts](https://code.claude.com/docs/en/keybindings). Preserve
-   the [Ghostty](../managed/dot_config/ghostty/config) and
-   [Claude Code](../managed/.chezmoitemplates/claude/keybindings.json) pair. For
+   [Claude Code external editor shortcuts](https://code.claude.com/docs/en/keybindings). For
    [Codex CLI](https://developers.openai.com/codex/config-reference/), trial
    `tui.keymap.composer.submit`, `tui.keymap.editor.insert_newline` and
    `tui.keymap.global.open_external_editor` together. The

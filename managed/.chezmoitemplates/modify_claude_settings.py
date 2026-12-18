@@ -2,7 +2,10 @@
 # /// script
 # requires-python = ">=3.15,<3.16"
 # ///
-"""Compose a JSONC target's overlay directory from every source and apply it.
+"""Apply the Claude settings Overlay directory for either account.
+
+Keep local SessionStart groups from integrations such as Orca and append missing
+groups. Other managed arrays replace live entries so revoked grants disappear.
 
 A modify script uses this body through a one-line template that includes this file
 by name, and chezmoi renders this file as a template, so it must not contain template
@@ -21,7 +24,7 @@ def add_helper_path() -> None:
     """Add the repo helper library to sys.path."""
     chezmoi_source_dir = os.environ.get("CHEZMOI_SOURCE_DIR")
     if chezmoi_source_dir is None:
-        sys.exit("modify_jsonc_overlay_directory: CHEZMOI_SOURCE_DIR is not set")
+        sys.exit("modify_claude_settings: CHEZMOI_SOURCE_DIR is not set")
     sys.path.insert(0, str(Path(chezmoi_source_dir).parent / "tools"))
 
 
@@ -36,13 +39,14 @@ def main() -> None:
     """Merge the composed overlays into the live target read from standard input."""
     modify_script = os.environ.get("CHEZMOI_SOURCE_FILE", "")
     if not modify_script:
-        sys.exit("modify_jsonc_overlay_directory: CHEZMOI_SOURCE_FILE is not set")
+        sys.exit("modify_claude_settings: CHEZMOI_SOURCE_FILE is not set")
     managed = compose_jsonc_overlays(read_overlay_directory(modify_script))
     # Array order across overlays is an artifact of composition, so a live array that
     # holds the same strings keeps its order and the file is not rewritten.
     result = merge_jsonc_overlay(
         sys.stdin.read(),
         managed,
+        merge_array_paths=[("hooks", "SessionStart")],
         unordered_string_arrays=True,
         ensure_ascii=False,
     )

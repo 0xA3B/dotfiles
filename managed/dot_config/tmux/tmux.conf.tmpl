@@ -9,6 +9,10 @@ set -g @catppuccin_flavor "mocha"
 set-option -sa terminal-overrides ",xterm*:Tc"
 set-option -gw xterm-keys on
 
+# Let Claude Code distinguish Shift+Enter from Enter in Ghostty.
+set-option -s extended-keys on
+set-option -as terminal-features ',xterm*:extkeys'
+
 {{ if eq .chezmoi.os "darwin" -}}
 # macOS Options
 

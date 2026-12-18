@@ -47,10 +47,11 @@ More specific `AGENTS.md` files retain implementation details for their director
   config directory is `~/.claude-personal` on work machines and `~/.claude` elsewhere;
   `.chezmoiignore.tmpl` selects targets by `work_machine`. Edit shared text in the templates so both
   Claude accounts receive the change.
-- Claude keybindings materialize the same way:
-  [`claude/keybindings.json`](.chezmoitemplates/claude/keybindings.json) renders to
-  `keybindings.json` for every Claude account. Its `meta+enter` binding depends on the `cmd+enter`
-  keybind in [`dot_config/ghostty/config`](dot_config/ghostty/config); change them together.
+- Leave Claude's `keybindings.json` to the user and local integrations. In Claude settings, the
+  [Modify script](.chezmoitemplates/modify_claude_settings.py) preserves local `hooks.SessionStart`
+  groups. Changing or removing a managed `SessionStart` hook leaves its old command in live
+  settings. Document the required cleanup in [README.md](../README.md) with that change. Keep
+  permission and sandbox arrays authoritative so removing a grant revokes it on apply.
 - The Codex [Modify script](private_dot_codex/modify_private_config.toml) applies the
   [Overlay directory](private_dot_codex/config.toml.d) and writes `auto_review.policy` from the
   cached or bundled reviewer policy and the Claude `autoMode` rules of `~/.claude`. Preserve what
