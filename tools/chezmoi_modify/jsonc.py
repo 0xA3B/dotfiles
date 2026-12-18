@@ -17,10 +17,15 @@ def merge_jsonc_overlay(
     live: str,
     managed: str,
     *,
+    merge_array_paths: Sequence[tuple[str, ...]] = (),
     unordered_string_arrays: bool = False,
     ensure_ascii: bool = True,
 ) -> MergeResult:
     """Apply an authoritative JSONC object overlay to live JSONC text.
+
+    Arrays replace live values except at exact key paths in ``merge_array_paths``.
+    There, keep the live order and append only missing managed entries. Removing an
+    entry from the overlay leaves it in the live array.
 
     With ``unordered_string_arrays``, a managed array of strings that holds the same
     entries as the live array keeps the live order, so a different order alone never
@@ -34,7 +39,12 @@ def merge_jsonc_overlay(
         return MergeResult(text=_dump_json(live_doc, ensure_ascii=ensure_ascii), diagnostics=())
 
     original_doc = deepcopy(live_doc)
-    _merge_object(live_doc, managed_doc, unordered_string_arrays=unordered_string_arrays)
+    _merge_object(
+        live_doc,
+        managed_doc,
+        merge_array_paths=merge_array_paths,
+        unordered_string_arrays=unordered_string_arrays,
+    )
     if live_doc == original_doc:
         return MergeResult(text=live, diagnostics=())
     return MergeResult(text=_dump_json(live_doc, ensure_ascii=ensure_ascii), diagnostics=())
@@ -83,14 +93,27 @@ def _merge_object(
     live: dict[str, Any],
     managed: dict[str, Any],
     *,
-    unordered_string_arrays: bool = False,
+    merge_array_paths: Sequence[tuple[str, ...]],
+    unordered_string_arrays: bool,
+    path: tuple[str, ...] = (),
 ) -> None:
     for key, managed_value in managed.items():
         live_value = live.get(key)
         if isinstance(live_value, dict) and isinstance(managed_value, dict):
             _merge_object(
-                live_value, managed_value, unordered_string_arrays=unordered_string_arrays
+                live_value,
+                managed_value,
+                merge_array_paths=merge_array_paths,
+                unordered_string_arrays=unordered_string_arrays,
+                path=(*path, key),
             )
+            continue
+        if (
+            (*path, key) in merge_array_paths
+            and isinstance(live_value, list)
+            and isinstance(managed_value, list)
+        ):
+            live_value.extend(item for item in managed_value if item not in live_value)
             continue
         if unordered_string_arrays and _same_string_set(live_value, managed_value):
             continue

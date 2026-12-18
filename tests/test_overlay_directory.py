@@ -192,7 +192,7 @@ def test_rejects_a_modify_script_path_outside_the_primary_source(modify_script: 
 
 
 _REPO = Path(__file__).resolve().parent.parent
-_MODIFY_BODY = "modify_jsonc_overlay_directory.py"
+_MODIFY_BODY = "modify_claude_settings.py"
 
 
 def chezmoi_cat(tmp_path: Path, repo: Path, target: Path) -> subprocess.CompletedProcess[str]:

@@ -121,6 +121,43 @@ def test_instructions_follow_the_account_and_harness(home: Path, *, work: bool) 
             assert target.stat().st_mode & 0o077 == 0
 
 
+def test_claude_retains_local_hooks_but_replaces_permission_and_sandbox_arrays(home: Path) -> None:
+    local = {"hooks": [{"type": "command", "command": "example-local", "timeout": 10}]}
+    targets = [home / account / "settings.json" for account in (".claude", ".claude-personal")]
+    shortcut = '{"bindings":[{"context":"Chat","bindings":{"ctrl+alt+g":"command:local"}}]}'
+    for target in targets:
+        target.parent.mkdir()
+        target.with_name("keybindings.json").write_text(shortcut)
+        target.write_text(
+            json.dumps(
+                {
+                    "hooks": {"SessionStart": [local], "Stop": [local]},
+                    "permissions": {"allow": ["Bash(stale *)"], "deny": ["Read(~/stale)"]},
+                    "sandbox": {
+                        "excludedCommands": ["stale *"],
+                        "filesystem": {"allowWrite": ["~/stale"]},
+                    },
+                }
+            )
+        )
+    apply(home, work=True)
+    first = [target.read_text() for target in targets]
+    for text in first:
+        settings = json.loads(text)
+        groups = settings["hooks"]["SessionStart"]
+        assert local in groups
+        assert any("claude-env.bash" in json.dumps(group) for group in groups)
+        assert settings["hooks"]["Stop"] == [local]
+        assert "Bash(stale *)" not in settings["permissions"]["allow"]
+        assert "Read(~/stale)" not in settings["permissions"]["deny"]
+        assert "stale *" not in settings["sandbox"]["excludedCommands"]
+        assert "~/stale" not in settings["sandbox"]["filesystem"]["allowWrite"]
+    apply(home, work=True)
+    assert [target.read_text() for target in targets] == first
+    for target in targets:
+        assert target.with_name("keybindings.json").read_text() == shortcut
+
+
 def test_codex_enforces_managed_settings_and_keeps_unmanaged_ones(
     home: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
@@ -443,6 +480,15 @@ def test_codex_appends_the_account_review_rules_to_the_catalog_policy(
     assert "the user must name the package and destination" in policy
     assert ("the user must name plain op and the target vault or item" in policy) is not work
     auto_mode = json.loads((home / ".claude/settings.json").read_text())["autoMode"]
+    personal = home / (".claude-personal" if work else ".claude")
+    personal_rules = json.loads((personal / "settings.json").read_text())["autoMode"]
+    host = "github-personal" if work else "github.com"
+    for key in ("environment", "allow"):
+        assert f"git@{host}:0xA3B/" in json.dumps(personal_rules[key])
+    assert ("github-personal" in json.dumps(personal_rules)) is work
+    assert ("git@github.com:0xA3B/" in json.dumps(personal_rules)) is not work
+    assert "github-personal" not in policy
+    assert ("git@github.com:0xA3B/" in policy) is not work
     sections = re.split(
         r"^### (.+)\n\n", policy.split("## Account policy additions\n")[1], flags=re.M
     )

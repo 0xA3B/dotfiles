@@ -43,9 +43,10 @@
   },
   // Review rules for personal scope. On work machines, the work source adds the rules that keep
   // work content out of this account.
+  // {{ $githubHost := ternary "github-personal" "github.com" .work_machine }}
   "autoMode": {
     "allow": [
-      "Personal Repo Clones: Cloning github.com/0xA3B repositories (remotes github.com/0xA3B/<repo> or git@github-personal:0xA3B/<repo>.git) into ~/Code/personal/open-source/ (public repositories) or ~/Code/personal/private/ (private repositories).",
+      "Personal Repo Clones: Cloning github.com/0xA3B repositories (remotes github.com/0xA3B/<repo> or git@{{ $githubHost }}:0xA3B/<repo>.git) into ~/Code/personal/open-source/ (public repositories) or ~/Code/personal/private/ (private repositories).",
       "Notion Reads: Read-only Notion operations (including POST /v1/search) through the Notion MCP or the `ntn` CLI.",
       "Notion Task Edits: Task-scoped Notion page or database edits through the Notion MCP or the `ntn` CLI, without an API host override (destination only; does not cover publishing, sharing or permission changes, destructive deletion, or Worker deployment/execution; content rules and every hard_deny rule still apply)."
     ],
@@ -60,8 +61,8 @@
     "environment": [
       "**Personal repositories**: ~/Code/personal/ and ~/.local/share/chezmoi/ (excluding any managed-*/ secondary-source checkout inside it) are the user's own repositories, in scope as sources and destinations for personal-account tasks.",
       "**Repository visibility (overrides default)**: repositories under ~/Code/personal/open-source/ and the dotfiles repository at ~/.local/share/chezmoi/ (excluding any managed-*/ secondary-source checkout inside it) are public; repositories under ~/Code/personal/private/ are private; other github.com/0xA3B repositories follow the default visibility rule.",
-      "**Source control (overrides default)**: trusted personal GitHub account github.com/0xA3B (git remotes use the `github-personal` SSH host alias, e.g., git@github-personal:0xA3B/<repo>.git).",
-      "**History-tidy push destinations**: github.com/0xA3B repositories (remotes github.com/0xA3B/<repo> or git@github-personal:0xA3B/<repo>.git).",
+      "**Source control (overrides default)**: trusted personal GitHub account github.com/0xA3B (SSH remote example: git@{{ $githubHost }}:0xA3B/<repo>.git).",
+      "**History-tidy push destinations**: github.com/0xA3B repositories (remotes github.com/0xA3B/<repo> or git@{{ $githubHost }}:0xA3B/<repo>.git).",
       "**Package install sources**: the public registries registry.npmjs.org, pypi.org, and files.pythonhosted.org, and the download hosts mise uses for tools declared in a repository's mise.toml or named by the user.",
       "**Secrets management (overrides default)**: `opsvc` accesses only the 1Password Automation vault (approved for personal project credentials via `opsvc run`); plain `op` connects to the 1Password desktop app and personal vaults.",
       "**Notion**: the Notion MCP and the `ntn` CLI are authenticated only to the user's personal workspaces.",

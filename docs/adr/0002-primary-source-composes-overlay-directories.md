@@ -30,9 +30,12 @@ merge logic stays in this repository, where tests and CI run.
   secondary content outside `managed-<name>/`, as ADR 0001 warns.
 - The modify script fails when an active secondary source has no checkout, its `.chezmoiroot` points
   to a missing directory, or an overlay directory or overlay cannot be read or rendered. Managed
-  arrays replace live arrays, so skipping an unreadable source would delete the entries it supplies,
-  such as deny rules. A sandboxed session that cannot read a secondary source therefore cannot apply
+  arrays replace live arrays by default, so skipping an unreadable source would delete entries, such
+  as deny rules. A sandboxed session that cannot read a secondary source therefore cannot apply
   these targets. A checkout without the overlay directory supplies nothing for that target, so a
   secondary source adds the directory only when it has overlays for it.
 - A later overlay can add array entries and override values, but cannot remove an earlier overlay's
   entries.
+- When applying the composed overlay, Claude's Modify script also keeps live `hooks.SessionStart`
+  groups so local integrations can register hooks. Permission and sandbox arrays still replace their
+  live counterparts.
