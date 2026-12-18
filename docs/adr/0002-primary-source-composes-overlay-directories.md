@@ -28,11 +28,11 @@ merge logic stays in this repository, where tests and CI run.
 
 - Plain `chezmoi` reads active secondary sources for these targets, and the composed target holds
   secondary content outside `managed-<name>/`, as ADR 0001 warns.
-- The modify script fails, instead of skipping, when an active secondary source has no checkout, or
-  an overlay directory or overlay cannot be read or rendered. Managed arrays replace live arrays, so
-  skipping an unreadable source would delete the entries it supplies, such as deny rules. A
-  sandboxed session that cannot read a secondary source therefore cannot apply these targets. A
-  checkout without the overlay directory supplies nothing for that target, so a secondary source
-  adds the directory only when it has overlays for it.
+- The modify script fails when an active secondary source has no checkout, its `.chezmoiroot` points
+  to a missing directory, or an overlay directory or overlay cannot be read or rendered. Managed
+  arrays replace live arrays, so skipping an unreadable source would delete the entries it supplies,
+  such as deny rules. A sandboxed session that cannot read a secondary source therefore cannot apply
+  these targets. A checkout without the overlay directory supplies nothing for that target, so a
+  secondary source adds the directory only when it has overlays for it.
 - A later overlay can add array entries and override values, but cannot remove an earlier overlay's
   entries.
