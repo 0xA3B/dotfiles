@@ -121,12 +121,13 @@ def test_fails_when_an_active_secondary_source_has_no_checkout(
         read_overlay_directory(MODIFY_SCRIPT)
 
 
-def test_fails_when_an_active_secondary_source_lacks_the_overlay_directory(repo: Path) -> None:
+def test_a_secondary_checkout_without_the_overlay_directory_supplies_nothing(repo: Path) -> None:
     write(repo / "managed" / OVERLAY_DIRECTORY / "10-core.jsonc", "{}\n")
     add_checkout(repo, "work")
 
-    with pytest.raises(ChezmoiModifyError, match=re.escape(f"work has no {OVERLAY_DIRECTORY}")):
-        read_overlay_directory(MODIFY_SCRIPT)
+    assert read_overlay_directory(MODIFY_SCRIPT) == [
+        (f"personal:{OVERLAY_DIRECTORY}/10-core.jsonc", "{}\n"),
+    ]
 
 
 def test_accepts_an_overlay_directory_that_holds_only_hidden_files(repo: Path) -> None:

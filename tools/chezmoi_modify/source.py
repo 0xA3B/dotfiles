@@ -36,10 +36,10 @@ def read_overlay_directory(modify_script: str) -> list[tuple[str, str]]:
     source as the template source. Returns ``(label, text)`` pairs, where a label names
     the source and the overlay's path.
 
-    Raises instead of skipping when an active secondary source has no checkout or no
-    overlay directory, or an overlay cannot be read or rendered, because skipping an
-    overlay would drop the settings it supplies from the target. A secondary source that
-    supplies nothing for a target keeps the directory with only hidden files in it.
+    A source whose checkout lacks the overlay directory supplies no overlays. Raises
+    instead of skipping when an active secondary source has no checkout, or an overlay
+    directory or overlay cannot be read or rendered, because skipping a source the
+    script cannot read would drop the settings it supplies from the target.
     """
     primary = _source_dir()
     script_path = _source_path(modify_script, must_exist=False)
@@ -51,13 +51,8 @@ def read_overlay_directory(modify_script: str) -> list[tuple[str, str]]:
         try:
             paths = sorted((root / overlay_directory).iterdir())
         except FileNotFoundError:
-            if root == primary:
-                continue
-            msg = (
-                f"active source {name} has no {overlay_directory}; if it supplies no overlays for"
-                " this target, commit the directory with only a hidden placeholder such as .keep"
-            )
-            raise ChezmoiModifyError(msg) from None
+            # _active_secondary_sources already rejected a missing checkout.
+            continue
         except OSError as error:
             msg = f"overlay directory {name}:{overlay_directory} could not be listed: {error}"
             raise ChezmoiModifyError(msg) from error
