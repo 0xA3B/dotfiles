@@ -212,7 +212,7 @@
     ],
     "environment": [
       "$defaults",
-      "**Nested agents**: codex and claude run outside this session's OS sandbox (sandbox.excludedCommands); their own sandbox and approval settings are their only containment.",
+      "**Nested agents**: codex and claude run outside the calling agent's OS sandbox (Claude Code excludes them through sandbox.excludedCommands; Codex runs them with escalation); their own sandbox and approval settings are their only containment.",
       "**Reference repositories**: ~/Code/reference/ contains public, untrusted third-party checkouts that are inspected and fast-forwarded, never authored in.",
       "**Contribution repositories**: ~/Code/contrib/ contains checkouts of public third-party projects for contribution work; their code is third-party, and pushes go to the user's public forks."
     ]
@@ -256,25 +256,11 @@
       // ones, so only the user can trust a mise config.
       "denyWrite": ["~/.local/state/mise/trusted-configs"]
     },
-    // With server-side auto-mode review, the classifier reviews every sandboxed command, so these
-    // hosts skip only the per-command host list, not review. Where review runs locally, sandboxed
-    // commands to these hosts run unreviewed.
+    // The 15-sandbox overlay supplies allowedDomains from agents/allowed-domains.json. With
+    // server-side auto-mode review, the classifier reviews every sandboxed command, so those hosts
+    // skip only the per-command host list, not review. Where review runs locally, sandboxed
+    // commands to those hosts run unreviewed.
     "network": {
-      "allowedDomains": [
-        "api.github.com",
-        "github.com",
-        "registry.npmjs.org",
-        "pypi.org",
-        "files.pythonhosted.org",
-        "release-assets.githubusercontent.com",
-        "objects.githubusercontent.com",
-        "mise-versions.jdx.dev",
-        "nodejs.org",
-        "www.schemastore.org",
-        "json.schemastore.org",
-        "registry.terraform.io",
-        "releases.hashicorp.com"
-      ],
       // Terraform providers and TFLint plugins handshake over a Unix socket in TMPDIR. Projects
       // point TMPDIR here for those tools, so the sandbox allows sockets in this one directory.
       "allowUnixSockets": ["~/.cache/terraform-tmp"]

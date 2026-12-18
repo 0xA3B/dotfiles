@@ -177,15 +177,17 @@ second, personal account on a work machine.
 
 Before the first apply on an existing machine, prepare the following settings.
 
-1. For **each active Secondary source**, add `private_dot_codex/config.toml.d/` under its chezmoi
-   source root. Commit a hidden `.keep` if there are no work settings. Ignore `.codex/config.toml.d`
-   and its contents in that source. The Primary source reads the
-   [Overlay directory](docs/adr/0002-primary-source-composes-overlay-directories.md) and fails if
-   any active source lacks it. Move any settings from a Secondary source's `.codex/config.toml` into
-   that directory. Keep the Primary source as the sole writer of `.codex/config.toml`,
-   `.codex/AGENTS.md` and the rule files it supplies. Give additional work rules unique filenames.
-   Claude registers the public GitHub marketplace for every account. Codex registers it only on
-   personal machines. If a Secondary source enables those plugins for Codex at work, include the
+1. If a **Secondary source** has Codex settings, move them from its `.codex/config.toml` into
+   `private_dot_codex/config.toml.d/` under its chezmoi source root, and ignore
+   `.codex/config.toml.d` and its contents in that source. The Primary source composes that
+   [Overlay directory](docs/adr/0002-primary-source-composes-overlay-directories.md) after its own.
+   A source without the directory supplies no Codex settings. To give Codex instructions from a
+   Secondary source, write a file under `.codex/instructions/` and load it with a SessionStart hook
+   in that source's Codex Overlay directory. Keep the Primary source as the sole writer of
+   `.codex/config.toml`, `.codex/AGENTS.md` and the rule files it supplies. Give additional work
+   rules unique filenames. Claude registers the public GitHub marketplace for every account. Codex
+   registers it only on personal machines. If a Secondary source enables those plugins for Codex at
+   work, include the
    [`marketplaces.0xa3b-marketplace` table](managed/private_dot_codex/config.toml.d/20-personal.toml.tmpl)
    in that source's Codex Overlay directory.
 2. If you use legacy Codex `sandbox_mode` or `sandbox_workspace_write` settings, migrate their
@@ -200,17 +202,27 @@ Before the first apply on an existing machine, prepare the following settings.
 4. If you use a Secondary source, run `dotfiles apply`. Otherwise run `chezmoi apply`. Restart open
    coding agent sessions.
 
-Codex keeps explicit model, plugin and UI choices. The Default overlay restores missing keys. To
-disable a default plugin permanently, set `enabled = false` in its table.
+The Codex overlays own every key they set, as Claude's overlays do. Each apply reverts a change you
+make to one of those keys in the Codex app, so change the overlay instead. Keys that no overlay
+sets, such as `model`, keep their local values. The overlays also own the `current-workspace`
+network domain list, so each apply removes domains that only the live file lists. Claude Code and
+Codex allow the same [shared domains](managed/.chezmoitemplates/agents/allowed-domains.json). Codex
+adds only the OpenAI documentation hosts.
 
-The [Modify script](managed/private_dot_codex/modify_private_config.toml) retires the last tracked
-reviewer snapshot and broad write grants to `~/.local/share` and `~/.local/state` in
-`current-workspace`. It preserves other profiles, including an old `home-workspace` profile if
-present. That profile grants writes across the home directory. Review it before selecting it.
+The [Modify script](managed/private_dot_codex/modify_private_config.toml) removes broad write grants
+to `~/.local/share` and `~/.local/state` in `current-workspace`. It preserves other profiles,
+including an old `home-workspace` profile if present. That profile grants writes across the home
+directory. Review it before selecting it.
 
-If chezmoi warns about `auto_review.policy`, an older snapshot or a custom
-[reviewer policy](https://developers.openai.com/codex/config-reference/) still replaces Codex's
-built-in policy. Remove that key to use the built-in reviewer.
+The Modify script also writes `auto_review.policy`. A
+[reviewer policy](https://developers.openai.com/codex/config-reference/) replaces the built-in
+security policy in Codex's reviewer prompt, so the script keeps the built-in policy and appends the
+account's rules to it. It reads the built-in policy for the `codex-auto-review` model from
+`~/.codex/models_cache.json`, which Codex refreshes. It renders the account's rules from the Claude
+`autoMode` settings for `~/.claude`, the account that Codex shares, without Claude's default rules.
+Change review rules in those Claude settings, not in a Codex overlay. If the model catalog is not
+cached yet, the script leaves `auto_review.policy` unchanged and warns. Start Codex once and apply
+again.
 
 Codex's `current-workspace` limits writes. Commands can read files outside the workspace, including
 credentials. [Auto-review](https://developers.openai.com/codex/agent-approvals-security/) checks

@@ -1,2 +1,2 @@
 {{- /* vim: set filetype=jsonc : */ -}}
-{"sandbox":{"filesystem":{"allowWrite":{{ template "agents/writable-paths.json" . }}}}}
+{"sandbox":{"filesystem":{"allowWrite":{{ template "agents/writable-paths.json" . }}},"network":{"allowedDomains":{{ template "agents/allowed-domains.json" . }}}}}

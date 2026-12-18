@@ -232,13 +232,13 @@ composer, use **`Ctrl+X Ctrl+E`** for a long edit in the configured editor. Save
 the draft. Only a separate action should run or send it. Keep `Ctrl+G` as an editor shortcut in the
 two AI CLIs and available for cancellation in shells.
 
-| Main input       | Enter                | Send         | Status                           |
-| ---------------- | -------------------- | ------------ | -------------------------------- |
-| fish / zsh       | Run complete command | Enter        | Keep                             |
-| Claude Code chat | Newline              | `Meta+Enter` | Configured                       |
-| Codex CLI        | Newline              | `Alt+Enter`  | Trial required                   |
-| T3 Code          | Newline              | `Cmd+Enter`  | Choose “Cmd + Enter always”      |
-| Codex desktop    | Newline              | `Cmd+Enter`  | Default overlay sets `cmdAlways` |
+| Main input       | Enter                | Send         | Status                        |
+| ---------------- | -------------------- | ------------ | ----------------------------- |
+| fish / zsh       | Run complete command | Enter        | Keep                          |
+| Claude Code chat | Newline              | `Meta+Enter` | Configured                    |
+| Codex CLI        | Newline              | `Alt+Enter`  | Trial required                |
+| T3 Code          | Newline              | `Cmd+Enter`  | Choose “Cmd + Enter always”   |
+| Codex desktop    | Newline              | `Cmd+Enter`  | Core overlay sets `cmdAlways` |
 
 Ghostty translates `Cmd+Enter` to Escape followed by carriage return. Test whether each CLI receives
 that as modified Enter, both directly and inside tmux. Over SSH or in an integrated terminal, test
@@ -275,8 +275,8 @@ Trial each group independently. Start with navigation and leave shell and CLI se
    [Codex CLI](https://developers.openai.com/codex/config-reference/), trial
    `tui.keymap.composer.submit`, `tui.keymap.editor.insert_newline` and
    `tui.keymap.global.open_external_editor` together. The
-   [Default overlay](../managed/private_dot_codex/config.default.toml.tmpl) already supplies a
-   desktop preference. It does not configure the CLI or replace existing values. Use
+   [core Codex overlay](../managed/private_dot_codex/config.toml.d/10-core.toml.tmpl) already sets a
+   desktop preference. It does not configure the CLI. Use
    [T3 Code's settings](https://github.com/pingdotgg/t3code/blob/main/docs/user/keybindings.md) for
    its send preference. The dotfiles install T3 Code but do not manage its bindings.
 

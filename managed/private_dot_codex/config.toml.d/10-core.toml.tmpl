@@ -1,15 +1,43 @@
 #:schema https://developers.openai.com/codex/config-schema.json
 #:tombi schema.strict = false
 
+model_reasoning_summary = "auto"
+default_permissions = "current-workspace"
 web_search = "cached"
-# A local policy replaces the built-in review policy in full.
 approvals_reviewer = "auto_review"
 approval_policy = "on-request"
 allow_login_shell = true
-project_doc_max_bytes = 65536
 
 [features]
 network_proxy = true
+prevent_idle_sleep = true
+memories = false
+tool_suggest = false
+default_mode_request_user_input = false  # The ask user question tool outside of plan mode
+
+# Still under development
+code_mode = true
+request_permissions_tool = true
+chronicle = false
+
+[features.multi_agent_v2]
+enabled = true
+max_concurrent_threads_per_session = 10
+
+[features.context_management]
+experimental_mode = true
+
+[agents]
+default_subagent_model = "gpt-6.2-sol"
+max_concurrent_threads_per_session = 8
+
+[memories]
+generate_memories = false
+use_memories = false
+
+[shell_environment_policy]
+inherit = "all"
+experimental_use_profile = true
 
 [permissions.current-workspace]
 description = "Allows writes in the current workspace and common cache and local state directories, with network access limited to approved domains."
@@ -29,22 +57,59 @@ enable_socks5 = false
 enable_socks5_udp = false
 
 [permissions.current-workspace.network.domains]
-# Allow openai domains to reference official documentation
+# Claude Code's sandbox allows the same shared hosts.
+{{ range includeTemplate "agents/allowed-domains.json" . | fromJson -}}
+{{ . | quote }} = "allow"
+{{ end -}}
+# Allow OpenAI domains to reference official documentation.
 "chatgpt.com" = "allow"
 "api.openai.com" = "allow"
 "developers.openai.com" = "allow"
 "platform.openai.com" = "allow"
 "learn.chatgpt.com" = "allow"
 
-# Allow package managers to run inside the sandbox
-"registry.npmjs.org" = "allow"
-"pypi.org" = "allow"
-"files.pythonhosted.org" = "allow"
-"release-assets.githubusercontent.com" = "allow"
-"mise-versions.jdx.dev" = "allow"
-"nodejs.org" = "allow"
-"dl.google.com" = "allow"
-"static.rust-lang.org" = "allow"
+# Keep other service API hosts, such as Notion, unlisted: scripts and subprocesses must encounter
+# network review even when their invocation does not match a CLI prefix rule. mise resolves GitHub
+# releases through api.github.com, so the shared list allows it.
 
-# Keep GitHub and Notion service hosts unlisted: scripts and subprocesses must encounter
-# network review even when their invocation does not match a CLI prefix rule.
+[desktop]
+git-commit-instructions = """
+Write only a Conventional Commit message for the supplied git context.
+
+Use `<type>[optional scope][!]: <description>` with an imperative, lowercase subject and no trailing
+period. Keep the header at most 88 characters. Choose a scope by intent or stable repository
+vocabulary; do not infer a scope from a directory name alone.
+
+Choose `feat`, `fix`, `!`, and `BREAKING CHANGE:` by release impact rather than diff size. Use
+`docs`, `refactor`, `test`, `perf`, `build`, `ci`, `style`, `chore`, or `revert` when that type best
+describes the result. Name the resulting behavior, boundary, or user-visible outcome in the subject;
+use a generic verb such as `update`, `tune`, or `refine` only when a more specific result would be
+misleading.
+
+Add a body or footer only for durable context specific to the commit. Do not inventory the changes
+or mention tests, lint, generated files, or implementation details unless they are the commit's main
+purpose. Return only the commit message.
+"""
+
+ambient-suggestions-enabled = false
+appearanceLightCodeThemeId = "catppuccin"
+appearanceDarkCodeThemeId = "catppuccin"
+codeFontSize = 12
+composerEnterBehavior = "cmdAlways"
+reviewDelivery = "inline"
+preventSleepWhileRunning = true
+show-context-window-usage = true
+dock-icon-preference = "codex-system"
+git-branch-prefix = ""
+git-show-sidebar-pr-icons = true
+composerPlainTextMode = true
+followUpQueueMode = "steer"
+mac-menu-bar-enabled = false
+autoArchiveAfterDays = 30
+composer-predictions-enabled = true
+
+[desktop.appearanceLightChromeTheme.fonts]
+code = '"FiraCode Nerd Font Mono"'
+
+[desktop.appearanceDarkChromeTheme.fonts]
+code = '"FiraCode Nerd Font Mono"'

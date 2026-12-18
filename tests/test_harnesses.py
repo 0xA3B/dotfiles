@@ -1,8 +1,8 @@
 """Exercise the agent targets with real chezmoi in isolated homes."""
 
-import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tomllib
@@ -107,7 +107,7 @@ def test_instructions_follow_the_account_and_harness(home: Path, *, work: bool) 
             assert target.stat().st_mode & 0o077 == 0
 
 
-def test_codex_preserves_local_choices_and_enforces_workspace_limits(
+def test_codex_enforces_managed_settings_and_keeps_unmanaged_ones(
     home: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
     target = home / ".codex/config.toml"
@@ -126,11 +126,12 @@ def test_codex_preserves_local_choices_and_enforces_workspace_limits(
     assert "personal-workspace" in config["permissions"]
     assert "code-workspace" in config["permissions"]
     assert "# local" in text
-    assert config["desktop"]["codeFontSize"] == 16
+    assert config["desktop"]["codeFontSize"] == 12
     assert config["desktop"]["composerEnterBehavior"] == "cmdAlways"
+    # Without a cached model catalog, the policy stays as it was.
     assert config["auto_review"]["policy"] == "custom policy"
     warning = capfd.readouterr().err
-    assert "auto_review.policy" in warning
+    assert "models_cache.json" in warning
     assert "custom policy" not in warning
     assert config["approval_policy"] == "on-request"
     assert config["approvals_reviewer"] == "auto_review"
@@ -146,7 +147,17 @@ def test_codex_preserves_local_choices_and_enforces_workspace_limits(
     for path in claude["sandbox"]["filesystem"]["allowWrite"]:
         assert paths[path] == "write"
     assert paths["~/.local/state/mise/trusted-configs"] == "read"
-    assert "api.github.com" not in profile["network"]["domains"]
+    domains = profile["network"]["domains"]
+    shared = claude["sandbox"]["network"]["allowedDomains"]
+    assert "api.github.com" in shared
+    openai = [
+        "chatgpt.com",
+        "api.openai.com",
+        "developers.openai.com",
+        "platform.openai.com",
+        "learn.chatgpt.com",
+    ]
+    assert domains == dict.fromkeys([*shared, *openai], "allow")
     assert (home / ".codex").stat().st_mode & 0o077 == 0
     assert target.stat().st_mode & 0o077 == 0
     assert not (home / ".codex/config.toml.d").exists()
@@ -386,24 +397,112 @@ def test_incompatible_config_stops_migration_without_changes(
     assert target.read_text() == legacy
 
 
-@pytest.mark.parametrize("sibling", [False, True])
-def test_codex_retires_only_the_previous_reviewer_snapshot(home: Path, *, sibling: bool) -> None:
-    # Exercise the migration without keeping a second copy of the obsolete policy.
-    script = home.parent / "managed/private_dot_codex/modify_private_config.toml"
-    digest = hashlib.sha256(b"example snapshot").hexdigest()
-    previous = "d015d408247b5fa81964d636a4aba413f902b4fdb1fa6487a7f0ac2fc7ffaca4"
-    script.write_text(script.read_text().replace(previous, digest))
+def write_model_catalog(home: Path, policy: str) -> None:
+    cache = home / ".codex/models_cache.json"
+    cache.parent.mkdir(exist_ok=True)
+    models = [
+        {"slug": "gpt-example", "model_messages": {"auto_review": {"policy": None}}},
+        {"slug": "codex-auto-review", "model_messages": {"auto_review": {"policy": policy}}},
+    ]
+    cache.write_text(json.dumps({"models": models}))
+
+
+@pytest.mark.parametrize("work", [False, True], ids=["personal", "work"])
+def test_codex_appends_the_account_review_rules_to_the_catalog_policy(
+    home: Path, *, work: bool
+) -> None:
+    write_model_catalog(home, "## Built-in policy\n\n- Deny secrets.\n")
+    apply(home, work=work)
+    target = home / ".codex/config.toml"
+    text = target.read_text()
+    policy = tomllib.loads(text)["auto_review"]["policy"]
+    assert policy.startswith(
+        "## Built-in policy\n\n- Deny secrets.\n\n## Account policy additions\n"
+    )
+    assert "### Hard denials\n\n- Credential Extraction: Printing" in policy
+    assert "- Nested Agent Bypass: Running nested agent CLIs" in policy
+    auto_mode = json.loads((home / ".claude/settings.json").read_text())["autoMode"]
+    sections = re.split(
+        r"^### (.+)\n\n", policy.split("## Account policy additions\n")[1], flags=re.M
+    )
+    titles = sections[1::2]
+    assert titles == [
+        "Environment and trusted boundaries",
+        "Contextual allowances",
+        "Require explicit user authorization",
+        "Hard denials",
+    ]
+    for key, body in zip(
+        ("environment", "allow", "soft_deny", "hard_deny"), sections[2::2], strict=True
+    ):
+        rules = [rule for rule in auto_mode[key] if rule != "$defaults"]
+        bullets = body.strip().split("\n")
+        assert len(bullets) == len(rules)
+        for bullet, rule in zip(bullets, rules, strict=True):
+            # Compare rule names only; Claude-only annotations follow the name.
+            name = re.split(r" \[| \(|:", rule, maxsplit=1)[0]
+            assert bullet.startswith(f"- {name}")
+    assert ("Notion Token Extraction" in policy) is not work
+    for claude_only in ("$defaults", "[named+specifics", "(overrides default)"):
+        assert claude_only not in policy
+    apply(home, work=work)
+    assert target.read_text() == text
+
+    write_model_catalog(home, "## Updated policy\n")
+    apply(home, work=work)
+    assert tomllib.loads(target.read_text())["auto_review"]["policy"].startswith(
+        "## Updated policy\n\n## Account policy additions\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("cache", "fails"),
+    [
+        ("{not json", True),
+        (json.dumps({"models": [{"slug": "gpt-example"}]}), False),
+        (
+            json.dumps(
+                {
+                    "models": [
+                        {
+                            "slug": "codex-auto-review",
+                            "model_messages": {"auto_review": {"policy": " "}},
+                        }
+                    ]
+                }
+            ),
+            False,
+        ),
+    ],
+    ids=["invalid-json", "missing-slug", "blank-policy"],
+)
+def test_codex_handles_an_unusable_model_catalog(
+    home: Path, capfd: pytest.CaptureFixture[str], cache: str, *, fails: bool
+) -> None:
     target = home / ".codex/config.toml"
     target.parent.mkdir()
-    target.write_text(
-        '[auto_review]\npolicy = "example snapshot"\n' + ("other = true\n" if sibling else "")
-    )
+    target.write_text('[auto_review]\npolicy = "custom policy"\n')
+    (home / ".codex/models_cache.json").write_text(cache)
+    if fails:
+        with pytest.raises(subprocess.CalledProcessError):
+            apply(home)
+        error = capfd.readouterr().err
+        assert "models_cache.json could not be read" in error
+        assert "Traceback" not in error
+        return
     apply(home)
-    result = tomllib.loads(target.read_text())
-    if sibling:
-        assert result["auto_review"] == {"other": True}
-    else:
-        assert "auto_review" not in result
+    assert tomllib.loads(target.read_text())["auto_review"]["policy"] == "custom policy"
+    assert "models_cache.json" in capfd.readouterr().err
+
+
+def test_codex_rejects_a_reviewer_policy_in_the_overlay_directory(
+    home: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    overlay = home.parent / "managed/private_dot_codex/config.toml.d/90-policy.toml"
+    overlay.write_text('[auto_review]\npolicy = "replacement"\n')
+    with pytest.raises(subprocess.CalledProcessError):
+        apply(home)
+    assert "set reviewer rules in Claude autoMode" in capfd.readouterr().err
 
 
 def test_codex_keeps_interleaved_plugin_and_permission_settings(home: Path) -> None:
@@ -420,12 +519,13 @@ def test_codex_keeps_interleaved_plugin_and_permission_settings(home: Path) -> N
     apply(home)
     text = target.read_text()
     result = tomllib.loads(text)
-    assert result["plugins"]["writing@0xa3b-marketplace"]["enabled"] is False
-    assert "# local" in text
+    assert result["plugins"]["writing@0xa3b-marketplace"]["enabled"] is True
     assert result["plugins"]["custom@example"]["enabled"] is True
     assert result["projects"]["/example"]["trust_level"] == "trusted"
     profile = result["permissions"]["current-workspace"]
-    assert profile["network"]["domains"]["example.org"] == "deny"
+    # The overlays own the domain list, so a live-only entry is removed.
+    assert "example.org" not in profile["network"]["domains"]
+    assert profile["network"]["domains"]["pypi.org"] == "allow"
     assert "~/.local/share" not in profile["filesystem"]
     assert profile["filesystem"]["~/.local/state"] == "read"
     assert profile["filesystem"]["~/.netrc"] == "deny"

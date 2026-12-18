@@ -5,10 +5,11 @@
 # requires-python = ">=3.15,<3.16"
 # dependencies = ["tomlkit<0.16"]
 # ///
-"""Migrate known Codex settings and apply defaults before the composed account policy."""
+"""Migrate known Codex settings, then apply the composed account settings and reviewer policy."""
 
-import hashlib
+import json
 import os
+import re
 import sys
 from collections.abc import MutableMapping
 from pathlib import Path
@@ -29,13 +30,25 @@ def add_helper_path() -> None:
 add_helper_path()
 
 from chezmoi_modify.exceptions import ChezmoiModifyError
-from chezmoi_modify.source import read_overlay_directory, read_source_template_text
+from chezmoi_modify.jsonc import compose_jsonc_overlays
+from chezmoi_modify.source import read_overlay_directory
 from chezmoi_modify.toml import coalesce_toml_tables, compose_toml_overlays, merge_toml_overlay
 
-# SHA-256 of the parsed policy in the former dot_codex/config.default.toml. Only that
-# exact snapshot should yield to Codex's built-in reviewer. Retire this check once
-# every machine that copied the former overlay has migrated.
-OLD_POLICY = "d015d408247b5fa81964d636a4aba413f902b4fdb1fa6487a7f0ac2fc7ffaca4"
+# Codex and the work or personal Claude account in ~/.claude serve the same account, so the
+# Claude auto-mode rules are the canonical review rules for both.
+CLAUDE_SETTINGS = "private_dot_claude/modify_private_settings.json.tmpl"
+# The reviewer resolves its policy from its own model's catalog entry.
+REVIEW_MODEL = "codex-auto-review"
+POLICY_SECTIONS = (
+    ("environment", "Environment and trusted boundaries"),
+    ("allow", "Contextual allowances"),
+    ("soft_deny", "Require explicit user authorization"),
+    ("hard_deny", "Hard denials"),
+)
+# Claude-only rule syntax: the classifier's naming hint and its default-override marker.
+CLAUDE_ANNOTATIONS = re.compile(r" \[named\+specifics[^\]]*\]| \(overrides default\)")
+# Tables the overlays own outright, like Claude's managed arrays: live-only entries are removed.
+AUTHORITATIVE_TABLES = (("permissions", "current-workspace", "network", "domains"),)
 
 
 def table_at(
@@ -51,28 +64,85 @@ def table_at(
     return cast(MutableMapping[str, object], table)
 
 
-def migrate(live: str) -> str:
-    """Retire the old snapshot and broad grants that merging leaves behind."""
+def migrate(live: str, managed: str) -> str:
+    """Reject legacy sandbox settings and clear live entries that merging would leave behind."""
     document = tomlkit.parse(live)
+    managed_document = tomlkit.parse(managed)
+    for *parents, name in AUTHORITATIVE_TABLES:
+        if name in table_at(managed_document, *parents):
+            table_at(document, *parents).pop(name, None)
     if "sandbox_mode" in document or "sandbox_workspace_write" in document:
         msg = "Migrate sandbox_mode and sandbox_workspace_write before using profiles."
         raise ChezmoiModifyError(msg)
-    review = table_at(document, "auto_review")
-    policy = review.get("policy")
-    if isinstance(policy, str) and hashlib.sha256(policy.encode()).hexdigest() == OLD_POLICY:
-        del review["policy"]
-        if not review:
-            del document["auto_review"]
-    elif isinstance(policy, str) and policy.strip():
-        print(
-            "warning: preserving auto_review.policy, which replaces Codex's built-in policy",
-            file=sys.stderr,
-        )
-
+    # Reject a non-table auto_review; the merge writes the reviewer policy into it.
+    table_at(document, "auto_review")
     paths = table_at(document, "permissions", "current-workspace", "filesystem")
     for path in ("~/.local/share", "~/.local/state"):
         if paths.get(path) == "write":
             del paths[path]
+    return tomlkit.dumps(document)
+
+
+def catalog_policy() -> str | None:
+    """Return the reviewer's built-in policy from the model catalog Codex caches locally."""
+    # The target lives in the destination directory, which is the home directory outside tests.
+    cache = Path(os.environ.get("CHEZMOI_DEST_DIR") or Path.home()) / ".codex/models_cache.json"
+    try:
+        models = json.loads(cache.read_text(encoding="utf-8")).get("models", [])
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, AttributeError) as error:
+        msg = f"{cache} could not be read: {error}"
+        raise ChezmoiModifyError(msg) from error
+    for model in models:
+        if isinstance(model, dict) and model.get("slug") == REVIEW_MODEL:
+            policy = ((model.get("model_messages") or {}).get("auto_review") or {}).get("policy")
+            return policy if isinstance(policy, str) and policy.strip() else None
+    return None
+
+
+def account_rules() -> str:
+    """Render the account's Claude auto-mode rules as reviewer policy sections."""
+    settings = json.loads(compose_jsonc_overlays(read_overlay_directory(CLAUDE_SETTINGS)))
+    auto_mode = settings.get("autoMode", {})
+    sections = []
+    for key, title in POLICY_SECTIONS:
+        rules = [
+            CLAUDE_ANNOTATIONS.sub("", rule)
+            for rule in auto_mode.get(key, [])
+            if isinstance(rule, str) and rule != "$defaults"
+        ]
+        if rules:
+            sections.append(f"### {title}\n\n" + "\n".join(f"- {rule}" for rule in rules))
+    return "\n\n".join(sections)
+
+
+def reviewer_policy() -> str | None:
+    """Append the account rules to the reviewer's built-in policy, if the catalog has it."""
+    base = catalog_policy()
+    if base is None:
+        print(
+            f"warning: no {REVIEW_MODEL} policy in ~/.codex/models_cache.json; leaving"
+            " auto_review.policy unchanged until Codex refreshes its model catalog",
+            file=sys.stderr,
+        )
+        return None
+    rules = account_rules()
+    if not rules:
+        return base
+    return f"{base.rstrip()}\n\n## Account policy additions\n\n{rules}\n"
+
+
+def with_reviewer_policy(managed: str, policy: str | None) -> str:
+    """Add the composed reviewer policy to the managed overlay, which must not set it."""
+    document = tomlkit.parse(managed)
+    if "policy" in table_at(document, "auto_review"):
+        msg = "set reviewer rules in Claude autoMode, not auto_review.policy in config.toml.d"
+        raise ChezmoiModifyError(msg)
+    if policy is None:
+        return managed
+    review = document.setdefault("auto_review", tomlkit.table())
+    review["policy"] = tomlkit.string(policy, multiline=True)
     return tomlkit.dumps(document)
 
 
@@ -81,12 +151,11 @@ def main() -> None:
     script = os.environ.get("CHEZMOI_SOURCE_FILE", "")
     if not script:
         sys.exit("modify_private_config.toml: CHEZMOI_SOURCE_FILE is not set")
-    defaults = read_source_template_text("private_dot_codex/config.default.toml.tmpl")
     managed = compose_toml_overlays(read_overlay_directory(script))
+    managed = with_reviewer_policy(managed, reviewer_policy())
     # Codex appends entries for new plugins and projects at the end of the file.
-    sections = set(tomlkit.parse(defaults)) | set(tomlkit.parse(managed)) | {"auto_review"}
-    live = coalesce_toml_tables(sys.stdin.read(), sections).text
-    result = merge_toml_overlay(migrate(live), managed, defaults=defaults)
+    live = coalesce_toml_tables(sys.stdin.read(), set(tomlkit.parse(managed))).text
+    result = merge_toml_overlay(migrate(live, managed), managed)
     for diagnostic in result.diagnostics:
         print(f"{diagnostic.severity}: {diagnostic.message}", file=sys.stderr)
     sys.stdout.write(result.text)

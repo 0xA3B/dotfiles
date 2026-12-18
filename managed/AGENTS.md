@@ -7,16 +7,12 @@ More specific `AGENTS.md` files retain implementation details for their director
 
 - Treat `*.managed.*` and `*.managed` overlays as authoritative for the keys or settings they
   contain.
-- Keep each Default overlay source-only. Its Modify script fills missing keys before applying the
-  Managed overlay. Manage user instructions as whole files so updates reach existing machines.
-- Use templates to select settings by machine or account. Use a Default overlay for settings users
-  can change after bootstrap.
-- For Codex, manage marketplace sources and machine-independent enforcement settings. Supply model
-  choices, shell integration, plugin enablement, and UI preferences through the Default overlay.
-- For Claude, manage every setting, including model choices, plugin enablement, and UI preferences,
-  so every machine starts each session with the same settings. To change a default, edit its
-  overlay: the next apply reverts what slash commands write to the live file, and the user changes a
-  single session with CLI flags such as `--model`.
+- Manage user instructions as whole files so updates reach existing machines.
+- Use templates to select settings by machine or account.
+- For Claude and Codex, manage every setting, including model choices, plugin enablement, and UI
+  preferences, so every machine starts each session with the same settings. To change a default,
+  edit its overlay: the next apply reverts what slash commands or the Codex app write to the live
+  file, and the user changes a single session with CLI flags such as `--model`.
 - Leave runtime-generated state, such as `feedbackDrafts`, out of every overlay.
 - Keep modify scripts executable through PEP 723 metadata, and declare any third-party runtime
   dependencies inline.
@@ -55,11 +51,12 @@ More specific `AGENTS.md` files retain implementation details for their director
   [`claude/keybindings.json`](.chezmoitemplates/claude/keybindings.json) renders to
   `keybindings.json` for every Claude account. Its `meta+enter` binding depends on the `cmd+enter`
   keybind in [`dot_config/ghostty/config`](dot_config/ghostty/config); change them together.
-- The Codex [Modify script](private_dot_codex/modify_private_config.toml) reads the
-  [Default overlay](private_dot_codex/config.default.toml.tmpl) and the
-  [Overlay directory](private_dot_codex/config.toml.d). Use the built-in reviewer. A local
-  `auto_review.policy` replaces its policy in full. Put deterministic decisions in
-  [Codex rules](private_dot_codex/rules).
+- The Codex [Modify script](private_dot_codex/modify_private_config.toml) applies the
+  [Overlay directory](private_dot_codex/config.toml.d) and writes `auto_review.policy` from the
+  cached built-in reviewer policy and the Claude `autoMode` rules of `~/.claude`. Change review
+  rules in the Claude settings, and put deterministic decisions in
+  [Codex rules](private_dot_codex/rules). Keep the shared sandbox hosts in
+  [`agents/allowed-domains.json`](.chezmoitemplates/agents/allowed-domains.json).
 - Codex's `ntn` and 1Password rules require review or deny credential disclosure on every machine.
   They grant no access. Keep account selection and vault instructions in
   [personal services](.chezmoitemplates/agents/personal-services.md).
