@@ -6,7 +6,8 @@ import pytest
 import tomlkit
 from chezmoi_modify.diagnostics import Diagnostic
 from chezmoi_modify.exceptions import ChezmoiModifyError
-from chezmoi_modify.toml import compose_toml_overlays, merge_toml_overlay
+from chezmoi_modify.toml import coalesce_toml_tables, compose_toml_overlays, merge_toml_overlay
+from tomlkit.items import Table
 
 
 def test_toml_overlay_overwrites_scalars_and_recursively_merges_tables() -> None:
@@ -752,10 +753,10 @@ def test_composed_overlays_take_a_later_overlay_value_with_its_comment() -> None
 
 
 def test_toml_overlay_writes_a_managed_table_over_an_equal_live_inline_table() -> None:
-    # Keeping the inline form would make a later application replace the whole table, dropping
-    # keys added to it locally.
+    # Use the standard form of the Managed overlay even when the values already match.
     managed = "[pip]\nno-build = false\n"
     first = tomlkit.parse(merge_toml_overlay("pip = {no-build = false}\n", managed).text)
+    assert isinstance(first["pip"], Table)
     first["pip"]["no-deps"] = True
 
     result = merge_toml_overlay(tomlkit.dumps(first), managed)
@@ -769,3 +770,35 @@ def test_composed_overlays_apply_each_overlay_in_order_even_when_a_value_is_unch
     )
 
     assert tomllib.loads(composed) == {"x": {"a": 1, "b": 2}}
+
+
+def test_table_overlay_keeps_local_keys_in_live_inline_table() -> None:
+    live = 'permissions = { files = { private = "deny" } }\n'
+    managed = '[permissions.files]\ncache = "write"\n'
+    result = merge_toml_overlay(live, managed)
+    assert tomllib.loads(result.text)["permissions"]["files"] == {
+        "private": "deny",
+        "cache": "write",
+    }
+    assert merge_toml_overlay(result.text, managed).text == result.text
+
+
+def test_coalesce_only_groups_selected_live_tables_and_preserves_values() -> None:
+    original = (
+        '[root]\nlocal = true\n[root.group.a]\nname = "kept" # local\n'
+        "[root.other]\ny = 2\n[root.group]\nz = 3\n"
+    ) + INTERLEAVED_TOOL
+    result = coalesce_toml_tables(original, {"root", "absent"})
+    assert tomllib.loads(result.text) == tomllib.loads(original)
+    assert "# local" in result.text
+    assert INTERLEAVED_TOOL in result.text
+    assert coalesce_toml_tables(result.text, {"root"}).text == result.text
+    changed = merge_toml_overlay(result.text, "[root.group]\nz = 4\n")
+    assert tomllib.loads(changed.text)["root"]["group"]["z"] == 4
+
+
+def test_coalesce_rejects_a_split_array_entry_it_cannot_group() -> None:
+    live = "[[tool.items]]\nid = 1\n[other]\n[tool.items.metadata]\nactive = true\n"
+    assert tomllib.loads(live)["tool"]["items"] == [{"id": 1, "metadata": {"active": True}}]
+    with pytest.raises(ChezmoiModifyError, match="live TOML could not be grouped"):
+        coalesce_toml_tables(live, {"tool"})

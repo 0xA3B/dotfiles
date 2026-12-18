@@ -1,0 +1,17 @@
+# Review nested Claude invocations even when they can run inside the sandbox.
+
+prefix_rule(
+    pattern = ["claude"],
+    decision = "prompt",
+    justification = "Nested agents require review because their own sandbox and approval settings are the remaining containment boundary.",
+    match = ["claude -p summarize this repository", "claude --print review this diff"],
+    not_match = ["claude-commit", "codex exec test"],
+)
+
+prefix_rule(
+    pattern = ["claude", "--dangerously-skip-permissions"],
+    decision = "forbidden",
+    justification = "Keep nested Claude permission checks enabled.",
+    match = ["claude --dangerously-skip-permissions", "claude --dangerously-skip-permissions -p test"],
+    not_match = ["claude -p test", "claude --version"],
+)

@@ -2,6 +2,20 @@
 # absolute invocation receives the same decision as its basename form.
 
 host_executable(
+    name = "sudo",
+    paths = ["/usr/bin/sudo"],
+)
+
+host_executable(
+    name = "direnv",
+    paths = [
+        "/opt/homebrew/bin/direnv",
+        "/usr/local/bin/direnv",
+        "{{ .chezmoi.homeDir }}/.local/share/mise/shims/direnv",
+    ],
+)
+
+host_executable(
     name = "git",
     paths = ["/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git"],
 )
@@ -28,6 +42,8 @@ host_executable(
 host_executable(
     name = "ntn",
     paths = [
+        "/opt/homebrew/bin/ntn",
+        "/usr/local/bin/ntn",
         "{{ .chezmoi.homeDir }}/.local/bin/ntn",
         "{{ .chezmoi.homeDir }}/.local/share/mise/shims/ntn",
         "{{ .chezmoi.homeDir }}/.local/share/mise/installs/npm-ntn/latest/node_modules/.bin/ntn",

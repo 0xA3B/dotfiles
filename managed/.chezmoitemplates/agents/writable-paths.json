@@ -1,0 +1,14 @@
+[
+  "~/.cache",
+  "~/Library/Caches",
+  "~/.local/share/mise",
+  "~/.local/share/uv",
+  "~/.local/share/pnpm",
+  "~/.local/share/go",
+  "~/.local/state/mise",
+  "~/.local/state/gh",
+  "~/.local/state/pnpm",
+  "~/.local/state/run/pnpm-dir-locks-{{ .chezmoi.uid }}",
+  "~/.local/state/run/pnpm-store-operation-locks-{{ .chezmoi.uid }}",
+  "~/.local/state/run/pnpm-verify-deps-install-locks-{{ .chezmoi.uid }}"
+]

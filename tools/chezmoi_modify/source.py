@@ -36,10 +36,9 @@ def read_overlay_directory(modify_script: str) -> list[tuple[str, str]]:
     source as the template source. Returns ``(label, text)`` pairs, where a label names
     the source and the overlay's path.
 
-    Raises instead of skipping when an active secondary source has no checkout or no
-    overlay directory, or an overlay cannot be read or rendered, because skipping an
-    overlay would drop the settings it supplies from the target. A secondary source that
-    supplies nothing for a target keeps the directory with only hidden files in it.
+    A valid source without the overlay directory supplies no overlays. Raises ChezmoiModifyError
+    if an active secondary source lacks a checkout or source root, or if an overlay directory
+    or overlay cannot be read or rendered. Skipping an unreadable source would drop its settings.
     """
     primary = _source_dir()
     script_path = _source_path(modify_script, must_exist=False)
@@ -51,13 +50,8 @@ def read_overlay_directory(modify_script: str) -> list[tuple[str, str]]:
         try:
             paths = sorted((root / overlay_directory).iterdir())
         except FileNotFoundError:
-            if root == primary:
-                continue
-            msg = (
-                f"active source {name} has no {overlay_directory}; if it supplies no overlays for"
-                " this target, commit the directory with only a hidden placeholder such as .keep"
-            )
-            raise ChezmoiModifyError(msg) from None
+            # Secondary source roots were validated before looking for optional directories.
+            continue
         except OSError as error:
             msg = f"overlay directory {name}:{overlay_directory} could not be listed: {error}"
             raise ChezmoiModifyError(msg) from error
@@ -122,12 +116,18 @@ def _active_secondary_sources(primary: Path) -> list[tuple[str, Path]]:
             msg = f"active source {name} has no checkout at {checkout}; run dotfiles init"
             raise ChezmoiModifyError(msg)
         root_file = checkout / ".chezmoiroot"
-        root = (
-            checkout / root_file.read_text(encoding="utf-8").strip()
-            if root_file.exists()
-            else checkout
-        )
-        sources.append((name, root.resolve()))
+        try:
+            root = checkout
+            if root_file.exists(follow_symlinks=False):
+                root = checkout / root_file.read_text(encoding="utf-8").strip()
+            root = root.resolve()
+        except (OSError, ValueError) as error:
+            msg = f"active source {name} could not resolve its source root: {error}"
+            raise ChezmoiModifyError(msg) from error
+        if not root.is_dir():
+            msg = f"active source {name} has no source root directory at {root}"
+            raise ChezmoiModifyError(msg)
+        sources.append((name, root))
     return sources
 
 

@@ -212,7 +212,7 @@
     ],
     "environment": [
       "$defaults",
-      "**Nested agents**: codex and claude run outside this session's OS sandbox (sandbox.excludedCommands); their own sandbox and approval settings are their only containment.",
+      "**Nested agents**: codex and claude run outside the calling agent's OS sandbox (Claude Code excludes them through sandbox.excludedCommands; Codex runs them with escalation); their own sandbox and approval settings are their only containment.",
       "**Reference repositories**: ~/Code/reference/ contains public, untrusted third-party checkouts that are inspected and fast-forwarded, never authored in.",
       "**Contribution repositories**: ~/Code/contrib/ contains checkouts of public third-party projects for contribution work; their code is third-party, and pushes go to the user's public forks."
     ]
@@ -251,49 +251,16 @@
       "docker *",
       "ssh *"
     ],
-    // Allow writes only to the data and state directories that sandboxed tools use, so a sandboxed
-    // command cannot change other programs' state.
     "filesystem": {
-      "allowWrite": [
-        "~/.cache",
-        "~/Library/Caches",
-        "~/.local/share/mise",
-        "~/.local/share/uv",
-        "~/.local/share/pnpm",
-        "~/.local/share/go",
-        "~/.local/state/mise",
-        "~/.local/state/gh",
-        "~/.local/state/pnpm",
-        // pnpm keeps its install and store locks in $XDG_RUNTIME_DIR, which the shells default to
-        // ~/.local/state/run, under names that end in the user id. Other programs keep sockets in
-        // that directory, so allow only the pnpm lock directories.
-        "~/.local/state/run/pnpm-dir-locks-{{ .chezmoi.uid }}",
-        "~/.local/state/run/pnpm-store-operation-locks-{{ .chezmoi.uid }}",
-        "~/.local/state/run/pnpm-verify-deps-install-locks-{{ .chezmoi.uid }}"
-      ],
       // The mise hook applies trusted configs before every Bash command, including unsandboxed
       // ones, so only the user can trust a mise config.
       "denyWrite": ["~/.local/state/mise/trusted-configs"]
     },
-    // With server-side auto-mode review, the classifier reviews every sandboxed command, so these
-    // hosts skip only the per-command host list, not review. Where review runs locally, sandboxed
-    // commands to these hosts run unreviewed.
+    // The 15-sandbox overlay supplies allowedDomains from agents/allowed-domains.json. With
+    // server-side auto-mode review, the classifier reviews every sandboxed command, so those hosts
+    // skip only the per-command host list, not review. Where review runs locally, sandboxed
+    // commands to those hosts run unreviewed.
     "network": {
-      "allowedDomains": [
-        "api.github.com",
-        "github.com",
-        "registry.npmjs.org",
-        "pypi.org",
-        "files.pythonhosted.org",
-        "release-assets.githubusercontent.com",
-        "objects.githubusercontent.com",
-        "mise-versions.jdx.dev",
-        "nodejs.org",
-        "www.schemastore.org",
-        "json.schemastore.org",
-        "registry.terraform.io",
-        "releases.hashicorp.com"
-      ],
       // Terraform providers and TFLint plugins handshake over a Unix socket in TMPDIR. Projects
       // point TMPDIR here for those tools, so the sandbox allows sockets in this one directory.
       "allowUnixSockets": ["~/.cache/terraform-tmp"]

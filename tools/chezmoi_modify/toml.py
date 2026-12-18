@@ -26,7 +26,10 @@ def merge_toml_overlay(
     *,
     array_table_identity: _IdentityConfig | None = None,
 ) -> MergeResult:
-    """Apply an authoritative TOML overlay to live TOML text."""
+    """Apply an authoritative TOML overlay to live TOML text.
+
+    Standard tables in the overlay merge into standard or inline live tables.
+    """
     live_doc = _parse_toml(live, "live")
     managed_doc = _parse_managed_toml(managed, "managed")
     identity_config = _normalize_identity_config(array_table_identity or {})
@@ -61,6 +64,37 @@ def merge_toml_overlay(
         text=_ensure_one_trailing_newline(tomlkit.dumps(live_doc)),
         diagnostics=tuple(diagnostics),
     )
+
+
+def coalesce_toml_tables(live: str, keys: set[str]) -> MergeResult:
+    """Group split tables under selected top-level keys, leaving other sections alone.
+
+    Raise ChezmoiModifyError if the live TOML is invalid or the tables cannot be
+    grouped without changing values.
+    """
+    document = _parse_toml(live, "live")
+    try:
+        for key in sorted(keys.intersection(document)):
+            _group_fragments(document, key)
+        grouped = tomlkit.dumps(document)
+        if grouped != live and _canonical(_parse_toml(grouped, "grouped")) != _canonical(
+            _parse_toml(live, "live")
+        ):
+            msg = "cannot group interleaved TOML tables without changing live values"
+            raise ChezmoiModifyError(msg)
+    except TOMLKitError as error:
+        msg = f"live TOML could not be grouped: {error}"
+        raise ChezmoiModifyError(msg) from error
+    return MergeResult(text=grouped, diagnostics=())
+
+
+def _group_fragments(parent: _TomlTable, key: str) -> None:
+    value = parent[key]
+    if isinstance(value, OutOfOrderTableProxy):
+        _rebuild_table(parent, key)
+    elif isinstance(value, Table):
+        for child in list(value):
+            _group_fragments(value, str(child))
 
 
 def compose_toml_overlays(
@@ -251,6 +285,10 @@ def _merge_table(
         live_value = live_table.get(key)
         _reject_interleaved_table(live_table, str(key), live_value, "live", key_path)
         if _is_mergeable_table(managed_value):
+            # Merge into a live inline table instead of replacing it, so local keys survive.
+            if isinstance(live_value, InlineTable):
+                live_table[key] = dict(live_value)
+                live_value = live_table.get(key)
             live_value = _standardize_dotted_table(live_table, str(key), live_value)
         if _is_mergeable_table(live_value) and _is_mergeable_table(managed_value):
             _merge_table(
@@ -410,8 +448,8 @@ def _same_toml_value(left: object, right: object) -> bool:
 def _canonical(value: object) -> object:
     """Return a comparable form that differs wherever the TOML value or its container form does.
 
-    Container forms count because a later merge treats an inline table or an inline array as one
-    value but merges into a standard table or an array of tables.
+    Container forms count because composition treats inline tables and inline arrays as
+    single values but merges into standard tables and identified arrays of tables.
     """
     if isinstance(value, InlineTable):
         return ("inline-table", sorted((str(k), _canonical(v)) for k, v in value.items()))
@@ -457,6 +495,10 @@ def _standardize_dotted_table(parent: _TomlTable, key: str, value: object) -> ob
         return value
     if not _is_set_through_dotted_keys(parent, key):
         return value
+    return _rebuild_table(parent, key)
+
+
+def _rebuild_table(parent: _TomlTable, key: str) -> object:
     entries = [
         *fragment.value.body
         for fragment_key, fragment in _body(parent)

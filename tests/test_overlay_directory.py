@@ -121,12 +121,28 @@ def test_fails_when_an_active_secondary_source_has_no_checkout(
         read_overlay_directory(MODIFY_SCRIPT)
 
 
-def test_fails_when_an_active_secondary_source_lacks_the_overlay_directory(repo: Path) -> None:
-    write(repo / "managed" / OVERLAY_DIRECTORY / "10-core.jsonc", "{}\n")
-    add_checkout(repo, "work")
+@pytest.mark.parametrize("kind", ["missing", "file", "dangling-symlink"])
+def test_rejects_an_invalid_secondary_source_root(repo: Path, kind: str) -> None:
+    work = add_checkout(repo, "work")
+    write(work / ".chezmoiroot", "home\n")
+    if kind == "file":
+        write(work / "home", "not a directory")
+    elif kind == "dangling-symlink":
+        (work / "home").symlink_to(work / "missing")
 
-    with pytest.raises(ChezmoiModifyError, match=re.escape(f"work has no {OVERLAY_DIRECTORY}")):
+    with pytest.raises(ChezmoiModifyError, match=r"active source work.*source root"):
         read_overlay_directory(MODIFY_SCRIPT)
+
+
+def test_a_secondary_checkout_without_the_overlay_directory_supplies_nothing(repo: Path) -> None:
+    write(repo / "managed" / OVERLAY_DIRECTORY / "10-core.jsonc", "{}\n")
+    work = add_checkout(repo, "work")
+    write(work / ".chezmoiroot", "home\n")
+    (work / "home").mkdir()
+
+    assert read_overlay_directory(MODIFY_SCRIPT) == [
+        (f"personal:{OVERLAY_DIRECTORY}/10-core.jsonc", "{}\n"),
+    ]
 
 
 def test_accepts_an_overlay_directory_that_holds_only_hidden_files(repo: Path) -> None:

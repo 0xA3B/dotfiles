@@ -37,6 +37,8 @@ jobs:
       # Install them here instead of in mise.toml, so local runs keep using the machine's copies; the
       # repository's minimum_release_age applies.
       - name: Install chezmoi and Neovim
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: mise use --global chezmoi@latest neovim@latest
 
       - name: Install Node dependencies

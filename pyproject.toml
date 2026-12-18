@@ -31,8 +31,7 @@ target-version = "py315"
 unsafe-fixes = false
 extend-exclude = [".venv/", ".cache/", ".local/", "node_modules/"]
 # Python executables and modify scripts are not matched by the default *.py include. Ruff's file
-# discovery reads *.toml files as TOML, so it skips managed/dot_config/uv/modify_uv.toml, which ty
-# checks.
+# discovery reads *.toml files as TOML, so ty checks the uv and Codex Modify scripts.
 extend-include = [
     "managed/dot_local/bin/executable_dotfiles",
     "managed/dot_local/bin/executable_generate-completions",
@@ -156,7 +155,9 @@ include = [
     "tools",
     "tests",
     "managed/.chezmoitemplates/modify_jsonc_overlay_directory.py",
+    "managed/.chezmoitemplates/modify_personal_settings.py",
     "managed/dot_config/uv/modify_uv.toml",
+    "managed/private_dot_codex/modify_private_config.toml",
     "managed/dot_local/bin/executable_dotfiles",
     "managed/dot_local/bin/executable_generate-completions",
     "managed/dot_local/bin/executable_tmx",
