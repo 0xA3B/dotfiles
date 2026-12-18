@@ -24,35 +24,31 @@ def merge_toml_overlay(
     live: str,
     managed: str,
     *,
-    defaults: str = "",
     array_table_identity: _IdentityConfig | None = None,
 ) -> MergeResult:
-    """Fill missing keys from defaults, then apply the authoritative TOML overlay.
+    """Apply an authoritative TOML overlay to live TOML text.
 
-    Standard tables in either overlay merge into standard or inline live tables.
-    Defaults leave existing arrays intact. Array identity applies only to managed data.
+    Standard tables in the overlay merge into standard or inline live tables.
     """
     live_doc = _parse_toml(live, "live")
     managed_doc = _parse_managed_toml(managed, "managed")
     identity_config = _normalize_identity_config(array_table_identity or {})
     _validate_managed_overlay(managed_doc, identity_config=identity_config)
     diagnostics: list[Diagnostic] = []
-    default_doc = _parse_managed_toml(defaults, "default")
-    _validate_managed_overlay(default_doc, identity_config={}, source="default")
     if not managed_doc:
-        diagnostics.append(Diagnostic(severity="warning", message="managed TOML overlay is empty"))
+        return MergeResult(
+            text=_ensure_one_trailing_newline(tomlkit.dumps(live_doc)),
+            diagnostics=(
+                Diagnostic(
+                    severity="warning",
+                    message="managed TOML overlay is empty",
+                ),
+            ),
+        )
 
-    # Both overlays were read in full above. Only the live file can still fail here.
+    # The managed overlay was read in full above, so a tomlkit error here comes from reading or
+    # updating the live file.
     try:
-        if default_doc:
-            _merge_table(
-                live_doc,
-                default_doc,
-                path=(),
-                identity_config={},
-                diagnostics=diagnostics,
-                defaults_for=managed_doc,
-            )
         _merge_table(
             live_doc,
             managed_doc,
@@ -169,30 +165,28 @@ def _compose_table(
             base[key] = deepcopy(_raw_item(overlay, str(key)))
 
 
-def _validate_managed_overlay(
-    overlay: Container, *, identity_config: _IdentityPathConfig, source: str = "managed"
-) -> None:
+def _validate_managed_overlay(overlay: Container, *, identity_config: _IdentityPathConfig) -> None:
     """Reject a managed overlay with an interleaved table or an invalid identity path.
 
     Validating the whole overlay first covers tables that a merge or composition copies whole.
     The overlay's dotted-key tables are then rewritten as standard tables, so the merge copies
     and reads only standard tables from it.
     """
-    _reject_interleaved_tables(overlay, path=(), source=source)
+    _reject_interleaved_tables(overlay, path=())
     _validate_identity_paths(overlay, path=(), identity_config=identity_config)
     _standardize_dotted_tables(overlay)
 
 
-def _reject_interleaved_tables(table: _TomlTable, *, path: tuple[str, ...], source: str) -> None:
+def _reject_interleaved_tables(table: _TomlTable, *, path: tuple[str, ...]) -> None:
     for key, value in table.items():
         key_path = (*path, str(key))
-        _reject_interleaved_table(table, str(key), value, source, key_path)
+        _reject_interleaved_table(table, str(key), value, "managed", key_path)
         if isinstance(value, AoT):
             for entry in value.body:
-                _reject_interleaved_tables(entry, path=key_path, source=source)
+                _reject_interleaved_tables(entry, path=key_path)
         # A table set only through dotted keys cannot hold a table declared by a header.
         elif _is_mergeable_table(value):
-            _reject_interleaved_tables(value, path=key_path, source=source)
+            _reject_interleaved_tables(value, path=key_path)
 
 
 def _validate_identity_paths(
@@ -273,7 +267,6 @@ def _merge_table(
     path: tuple[str, ...],
     identity_config: _IdentityPathConfig,
     diagnostics: list[Diagnostic],
-    defaults_for: Mapping[str, object] | None = None,
 ) -> None:
     for key, managed_value in managed_table.items():
         key_path = (*path, str(key))
@@ -292,16 +285,11 @@ def _merge_table(
         live_value = live_table.get(key)
         _reject_interleaved_table(live_table, str(key), live_value, "live", key_path)
         if _is_mergeable_table(managed_value):
-            # Expand inline tables in both passes so defaults reach the same keys
-            # on the first apply as they do on later applies.
+            # Merge into a live inline table instead of replacing it, so local keys survive.
             if isinstance(live_value, InlineTable):
                 live_table[key] = dict(live_value)
                 live_value = live_table.get(key)
             live_value = _standardize_dotted_table(live_table, str(key), live_value)
-        child = None
-        if defaults_for is not None:
-            replacement = defaults_for.get(key)
-            child = replacement if _is_mergeable_table(replacement) else {}
         if _is_mergeable_table(live_value) and _is_mergeable_table(managed_value):
             _merge_table(
                 live_value,
@@ -309,15 +297,9 @@ def _merge_table(
                 path=key_path,
                 identity_config=identity_config,
                 diagnostics=diagnostics,
-                defaults_for=child,
             )
             continue
 
-        # When a managed table will replace a non-table value, seed the new table
-        # now so its missing keys don't appear only on the second apply.
-        replaces_with_table = _is_mergeable_table(managed_value) and _is_mergeable_table(child)
-        if defaults_for is not None and live_value is not None and not replaces_with_table:
-            continue
         _write_value(live_table, str(key), live_value, _raw_item(managed_table, str(key)))
 
 
