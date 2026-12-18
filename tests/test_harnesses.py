@@ -443,6 +443,15 @@ def test_codex_appends_the_account_review_rules_to_the_catalog_policy(
     assert "the user must name the package and destination" in policy
     assert ("the user must name plain op and the target vault or item" in policy) is not work
     auto_mode = json.loads((home / ".claude/settings.json").read_text())["autoMode"]
+    personal = home / (".claude-personal" if work else ".claude")
+    personal_rules = json.loads((personal / "settings.json").read_text())["autoMode"]
+    host = "github-personal" if work else "github.com"
+    for key in ("environment", "allow"):
+        assert f"git@{host}:0xA3B/" in json.dumps(personal_rules[key])
+    assert ("github-personal" in json.dumps(personal_rules)) is work
+    assert ("git@github.com:0xA3B/" in json.dumps(personal_rules)) is not work
+    assert "github-personal" not in policy
+    assert ("git@github.com:0xA3B/" in policy) is not work
     sections = re.split(
         r"^### (.+)\n\n", policy.split("## Account policy additions\n")[1], flags=re.M
     )
