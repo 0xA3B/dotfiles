@@ -119,9 +119,10 @@ which hold whole layouts.
 
 Choose the motion according to what you know about the destination.
 
-- **Scan until you recognize a file.** Tap Space, then `[` for the previous file or `]` for the
-  next. Repeat Space before each bracket. In VS Code on Mac, you can also hold `Cmd+Shift` and tap
-  the brackets to scan within the active group.
+- **Scan until you recognize a file.** In Vim and Neovim on Mac, hold Option and tap `[` for the
+  previous buffer or `]` for the next. This requires the terminal to send Alt in a form the editor
+  recognizes. In VS Code, hold `Cmd+Shift` instead to stay in the active group. In all three
+  editors, you can always tap Space before each bracket.
 - **Jump a known distance.** Type `3[b` to go back three buffers or `3]b` to go forward three. Vim
   and Neovim make a single buffer change. Three separate steps leave the intermediate file as the
   alternate.
@@ -294,6 +295,8 @@ Trial each group independently. Start with navigation and leave shell and CLI se
 - Open eight files in one editor. Type `Space ] Space ] Space [`. Check that you end up one file
   ahead. Note any reversed moves or missed Space presses. Jump back three files with `3[b` and
   toggle four times with `Space b b`. Check which two files alternate.
+- In Vim and Neovim inside Rex, hold Option and tap `]`, `]`, then `[`. Repeat inside tmux. Check
+  that you end up one buffer ahead in the same pane, tab and tmux window.
 - With three editor splits in a row, start at the left edge. Hold Control and tap `w l w l`. Return
   with `2 Ctrl+W h`. Check that the same split has focus as when you started.
 - In tmux, try two quick moves after one prefix, then pause a second and resume with a fresh prefix.
