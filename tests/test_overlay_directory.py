@@ -290,12 +290,16 @@ def test_uv_modify_script_composes_its_overlay_directory_into_the_live_config(
     )
     work = add_checkout(repo, "work")
     write(
+        work / "dot_config/uv/uv.toml.d/90-work.remove.toml.tmpl",
+        'old = "{{ .flavor }}"\nmissing = true\nexclude-newer = "3 days"\n',
+    )
+    write(
         work / "dot_config/uv/uv.toml.d/50-work.toml",
         '[[index]]\nname = "internal"\nurl = "https://packages.example/simple"\nexplicit = true\n',
     )
     target = write(
         tmp_path / "home/.config/uv/uv.toml",
-        'cache-dir = "/kept"\n',
+        'cache-dir = "/kept"\nold = "dark"\n',
     )
 
     result = chezmoi_cat(tmp_path, repo, target)

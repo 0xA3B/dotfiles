@@ -6,8 +6,93 @@ import pytest
 import tomlkit
 from chezmoi_modify.diagnostics import Diagnostic
 from chezmoi_modify.exceptions import ChezmoiModifyError
-from chezmoi_modify.toml import coalesce_toml_tables, compose_toml_overlays, merge_toml_overlay
+from chezmoi_modify.toml import (
+    coalesce_toml_tables,
+    compose_toml_directory,
+    compose_toml_overlays,
+    merge_toml_overlay,
+)
 from tomlkit.items import Table
+
+
+def test_removal_overlays_retire_each_old_value_without_overriding_managed_keys() -> None:
+    managed, removals = compose_toml_directory(
+        [
+            ("core.remove.toml", "[tool]\nold = 1\nkept = true\n"),
+            ("work.toml", "[tool]\nkept = true\n"),
+            ("work.remove.toml.tmpl", "[tool]\nold = 2\nkept = true\n"),
+        ]
+    )
+    for old in (1, 2):
+        live = f"[tool]\nold = {old}\nkept = true # local comment\n"
+        result = merge_toml_overlay(live, managed, removals=removals)
+        assert result.text == "[tool]\nkept = true # local comment\n"
+        assert merge_toml_overlay(result.text, managed, removals=removals) == result
+
+
+@pytest.mark.parametrize(
+    ("live", "removed", "expected"),
+    [
+        ("[one.two]\nold = true\n", "one.two.old = true", {}),
+        ("[one.two]\n", "one.two.old = true", {"one": {"two": {}}}),
+        ("x = {old = 1, y = 2}", "x.old = 1", {"x": {"y": 2}}),
+        ("x.old = 1\nx.y = 2", "x.old = 1", {"x": {"y": 2}}),
+        ("x = [1, 2]", "x = [1, 2]", {}),
+        ('[files]\n"some.name" = "old"', 'files."some.name" = "old"', {}),
+    ],
+    ids=["prune", "already-empty", "inline", "dotted", "whole-array", "literal-dot"],
+)
+def test_removal_only_drops_matching_values_and_newly_empty_tables(
+    live: str, removed: str, expected: dict[str, object]
+) -> None:
+    removals = [("old.remove.toml", removed)]
+    result = merge_toml_overlay(live, "", removals=removals)
+    assert tomllib.loads(result.text) == expected
+    assert merge_toml_overlay(result.text, "", removals=removals) == result
+
+
+@pytest.mark.parametrize("reverse", [False, True], ids=["parent-first", "child-first"])
+def test_matching_whole_table_removal_takes_precedence(*, reverse: bool) -> None:
+    live = "x = {old = 1, keep = 2}\n"
+    rules = [("whole", live), ("child", "x.old = 1")]
+    if reverse:
+        rules.reverse()
+    assert merge_toml_overlay(live, "", removals=rules).text == ""
+
+
+@pytest.mark.parametrize("reverse", [False, True], ids=["parent-first", "child-first"])
+def test_removal_cannot_create_a_match_for_another_rule(*, reverse: bool) -> None:
+    rules = [("whole", "x = {keep = 2}"), ("child", "x.old = 1")]
+    if reverse:
+        rules.reverse()
+    with pytest.raises(ChezmoiModifyError, match=r"overlapping.*x"):
+        merge_toml_overlay("x = {old = 1, keep = 2}", "", removals=rules)
+
+
+def test_removal_preserves_other_dotted_keys_in_a_live_inline_table() -> None:
+    live = "x = {a.b = 1, a.c = 2, sibling = 3}\n"
+    result = merge_toml_overlay(live, "", removals=[("old", "x.a.b = 1")])
+    assert tomllib.loads(result.text) == {"x": {"a": {"c": 2}, "sibling": 3}}
+
+
+def test_whole_inline_removal_matches_equivalent_dotted_children() -> None:
+    dotted = "x = {a.b = 1, a.c = 2}\n"
+    nested = "x = {a = {b = 1, c = 2}}\n"
+    for live, rule in [(dotted, nested), (nested, dotted)]:
+        assert merge_toml_overlay(live, "", removals=[("whole", rule)]).text == ""
+
+
+def test_unmatched_removals_leave_live_text_alone() -> None:
+    live = "x = 1\ny = [1, 2]\na.b = true # keep\na.c = 3\n"
+    removed = "x = true\ny = [1]\na.b = false\nmissing = 1\n"
+    assert merge_toml_overlay(live, "", removals=[("old", removed)]).text == live
+
+
+@pytest.mark.parametrize("invalid", ["[invalid", "[a.b]\n[other]\n[a.c]\n"])
+def test_invalid_removal_names_the_overlay(invalid: str) -> None:
+    label = "work:config.toml.d/old.remove.toml"
+    with pytest.raises(ChezmoiModifyError, match=re.escape(label)):
+        merge_toml_overlay("old = true", "", removals=[(label, invalid)])
 
 
 def test_toml_overlay_overwrites_scalars_and_recursively_merges_tables() -> None:

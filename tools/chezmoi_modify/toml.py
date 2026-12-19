@@ -1,4 +1,4 @@
-"""Merge helpers for TOML managed overlays."""
+"""Merge helpers for TOML Managed and Removal overlays."""
 
 import math
 from copy import deepcopy
@@ -24,10 +24,15 @@ def merge_toml_overlay(
     live: str,
     managed: str,
     *,
+    removals: Sequence[tuple[str, str]] = (),
     array_table_identity: _IdentityConfig | None = None,
 ) -> MergeResult:
     """Apply an authoritative TOML overlay to live TOML text.
 
+    Each (label, text) Removal overlay matches exact live values. Standard tables
+    select nested keys. Arrays and inline tables match as a whole. Raise
+    ChezmoiModifyError if a deletion would create a match on the next apply.
+    Managed settings always win, regardless of the removal file's position.
     Standard tables in the overlay merge into standard or inline live tables.
     """
     live_doc = _parse_toml(live, "live")
@@ -35,7 +40,7 @@ def merge_toml_overlay(
     identity_config = _normalize_identity_config(array_table_identity or {})
     _validate_managed_overlay(managed_doc, identity_config=identity_config)
     diagnostics: list[Diagnostic] = []
-    if not managed_doc:
+    if not managed_doc and not removals:
         return MergeResult(
             text=_ensure_one_trailing_newline(tomlkit.dumps(live_doc)),
             diagnostics=(
@@ -46,9 +51,18 @@ def merge_toml_overlay(
             ),
         )
 
-    # The managed overlay was read in full above, so a tomlkit error here comes from reading or
-    # updating the live file.
+    rules = []
+    for label, text in removals:
+        removed = _parse_managed_toml(text, label)
+        try:
+            _validate_managed_overlay(removed, identity_config={})
+        except (ChezmoiModifyError, TOMLKitError) as error:
+            msg = f"{label}: {error}"
+            raise ChezmoiModifyError(msg) from error
+        rules.append(removed)
+
     try:
+        _remove_matches(live_doc, rules, managed_doc)
         _merge_table(
             live_doc,
             managed_doc,
@@ -64,6 +78,61 @@ def merge_toml_overlay(
         text=_ensure_one_trailing_newline(tomlkit.dumps(live_doc)),
         diagnostics=tuple(diagnostics),
     )
+
+
+def _remove_matches(
+    live: _TomlTable | InlineTable, rules: Sequence[_TomlTable], managed: _TomlTable | None
+) -> None:
+    """Check all whole-value matches before any nested rule can change the value."""
+    by_key: dict[str, list[object]] = {}
+    for rule in rules:
+        for key, value in rule.items():
+            by_key.setdefault(str(key), []).append(value)
+
+    for key, candidates in by_key.items():
+        if key not in live:
+            continue
+        owned = managed.get(key) if managed is not None else None
+        if owned is not None and not _is_mergeable_table(owned):
+            continue
+        current = live[key]
+        whole = [v for v in candidates if not _is_mergeable_table(v)]
+        if owned is None and any(_same_toml_value(current, v) for v in whole):
+            del live[key]
+            continue
+        nested = [v for v in candidates if _is_mergeable_table(v)]
+        if not nested or not current:
+            continue
+        if isinstance(current, OutOfOrderTableProxy):
+            # Never mutate a proxy. Keep the original layout when nothing matched.
+            grouped = _grouped_table(live, key)
+            if not _same_toml_value(current, grouped):
+                msg = f"cannot group live TOML table {key} without changing values"
+                raise ChezmoiModifyError(msg)
+            _remove_matches(grouped, nested, owned)
+            if _same_toml_value(current, grouped):
+                continue
+            if not grouped:
+                del live[key]
+            elif isinstance(live, InlineTable):
+                live[key] = _as_inline_table(grouped)
+            else:
+                live[key] = grouped
+        elif isinstance(current, Table | InlineTable):
+            _remove_matches(current, nested, owned)
+            if not current:
+                del live[key]
+        if owned is None and key in live and any(_same_toml_value(live[key], v) for v in whole):
+            msg = f"overlapping TOML removals would delete {key} on the next apply"
+            raise ChezmoiModifyError(msg)
+
+
+def _as_inline_table(table: Table) -> InlineTable:
+    """Keep dotted children valid when replacing a split table inside an inline table."""
+    inline = tomlkit.inline_table()
+    for key, value in table.items():
+        inline[key] = _as_inline_table(value) if isinstance(value, Table) else value
+    return inline
 
 
 def coalesce_toml_tables(live: str, keys: set[str]) -> MergeResult:
@@ -95,6 +164,26 @@ def _group_fragments(parent: _TomlTable, key: str) -> None:
     elif isinstance(value, Table):
         for child in list(value):
             _group_fragments(value, str(child))
+
+
+def compose_toml_directory(
+    overlays: Sequence[tuple[str, str]],
+    *,
+    array_table_identity: _IdentityConfig | None = None,
+) -> tuple[str, list[tuple[str, str]]]:
+    """Return composed Managed TOML and labeled Removal overlays for merge_toml_overlay.
+
+    Labels ending in ``.remove.toml`` or ``.remove.toml.tmpl`` identify Removal
+    overlays. Keep them separate so each can match a different retired value.
+    """
+    managed = []
+    removals = []
+    for label, text in overlays:
+        if label.removesuffix(".tmpl").endswith(".remove.toml"):
+            removals.append((label, text))
+        else:
+            managed.append((label, text))
+    return compose_toml_overlays(managed, array_table_identity=array_table_identity), removals
 
 
 def compose_toml_overlays(
@@ -445,16 +534,17 @@ def _same_toml_value(left: object, right: object) -> bool:
     return _canonical(left) == _canonical(right)
 
 
-def _canonical(value: object) -> object:
+def _canonical(value: object, *, in_inline: bool = False) -> object:
     """Return a comparable form that differs wherever the TOML value or its container form does.
 
     Container forms count because composition treats inline tables and inline arrays as
     single values but merges into standard tables and identified arrays of tables.
     """
-    if isinstance(value, InlineTable):
-        return ("inline-table", sorted((str(k), _canonical(v)) for k, v in value.items()))
-    if isinstance(value, Container | Table | OutOfOrderTableProxy):
-        return ("table", sorted((str(k), _canonical(v)) for k, v in value.items()))
+    if isinstance(value, InlineTable | Container | Table | OutOfOrderTableProxy):
+        # Dotted children inside an inline table can appear as standard tables in tomlkit.
+        inline = in_inline or isinstance(value, InlineTable)
+        kind = "inline-table" if inline else "table"
+        return (kind, sorted((str(k), _canonical(v, in_inline=inline)) for k, v in value.items()))
     if isinstance(value, AoT):
         return ("array-of-tables", [_canonical(entry) for entry in value.body])
     if isinstance(value, list):
@@ -475,7 +565,7 @@ def _is_mergeable_table(value: object) -> TypeIs[Table]:
     return isinstance(value, Table) and not isinstance(value, AoT)
 
 
-def _body(table: _TomlTable) -> list[tuple[Key | None, Item]]:
+def _body(table: _TomlTable | InlineTable) -> list[tuple[Key | None, Item]]:
     return table.body if isinstance(table, Container) else table.value.body
 
 
@@ -499,13 +589,17 @@ def _standardize_dotted_table(parent: _TomlTable, key: str, value: object) -> ob
 
 
 def _rebuild_table(parent: _TomlTable, key: str) -> object:
+    parent[key] = _grouped_table(parent, key)
+    return parent.get(key)
+
+
+def _grouped_table(parent: _TomlTable | InlineTable, key: str) -> Table:
     entries = [
         *fragment.value.body
         for fragment_key, fragment in _body(parent)
         if fragment_key and fragment_key.key == key and isinstance(fragment, Table)
     ]
-    parent[key] = _standard_table(entries)
-    return parent.get(key)
+    return _standard_table(entries)
 
 
 def _standardize_dotted_tables(table: _TomlTable) -> None:
