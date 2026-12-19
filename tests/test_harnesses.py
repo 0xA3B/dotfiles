@@ -219,6 +219,58 @@ def test_codex_enforces_managed_settings_and_keeps_unmanaged_ones(
 
 
 @pytest.mark.parametrize("work", [False, True], ids=["personal", "work"])
+def test_codex_migrates_model_and_agent_defaults(home: Path, *, work: bool) -> None:
+    target = home / ".codex/config.toml"
+    target.parent.mkdir()
+    target.write_text(
+        'model_reasoning_summary = "auto"\n'
+        "[features]\ncode_mode = true\n"
+        "[features.context_management]\nexperimental_mode = true\n"
+        "[features.multi_agent_v2]\nenabled = true\nmax_concurrent_threads_per_session = 10\n"
+        "[agents]\nmax_concurrent_threads_per_session = 8\n"
+        '[tui]\nstatus_line = ["model"]\n'
+    )
+    apply(home, work=work)
+    text = target.read_text()
+    config = tomllib.loads(text)
+    assert "model_reasoning_summary" not in config
+    features = config["features"]
+    assert "multi_agent_v2" not in features
+    assert "code_mode" not in features
+    assert "context_management" not in features
+    assert features["request_permissions_tool"] is True
+    assert config["agents"]["max_concurrent_threads_per_session"] == 9
+    assert config["tools"]["update_plan"]["enabled"] is True
+    assert config["tui"]["status_line"] == [
+        "model-with-reasoning",
+        "git-branch",
+        "permissions",
+        "context-remaining",
+        "five-hour-limit",
+        "weekly-limit",
+    ]
+    apply(home, work=work)
+    assert target.read_text() == text
+
+
+def test_codex_preserves_unmanaged_model_and_agent_preferences(home: Path) -> None:
+    target = home / ".codex/config.toml"
+    target.parent.mkdir()
+    target.write_text(
+        'model_reasoning_summary = "concise"\n'
+        "[features]\ncode_mode = false\ncontext_management = true\n"
+        "[features.multi_agent_v2]\nenabled = true\nmax_concurrent_threads_per_session = 10\n"
+        "wait_agent_enabled = false\n"
+    )
+    apply(home)
+    config = tomllib.loads(target.read_text())
+    assert config["model_reasoning_summary"] == "concise"
+    assert config["features"]["code_mode"] is False
+    assert config["features"]["context_management"] is True
+    assert config["features"]["multi_agent_v2"] == {"wait_agent_enabled": False}
+
+
+@pytest.mark.parametrize("work", [False, True], ids=["personal", "work"])
 def test_codex_shell_environment(home: Path, *, work: bool) -> None:
     target = home / ".codex/config.toml"
     target.parent.mkdir()
@@ -264,6 +316,22 @@ def test_codex_shell_environment(home: Path, *, work: bool) -> None:
     assert "/old" not in paths
     apply(home, work=work)
     assert target.read_text() == text
+
+
+def test_codex_retires_homebrew_ca_paths_when_no_overlay_sets_them(home: Path) -> None:
+    # Simulate a host without the bundle even when the test machine has Homebrew.
+    overlays = home.parent / "managed/private_dot_codex/config.toml.d"
+    (overlays / "10-core.toml.tmpl").write_text('[shell_environment_policy]\ninherit = "core"\n')
+    target = home / ".codex/config.toml"
+    target.parent.mkdir()
+    keys = ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "CURL_CA_BUNDLE")
+    target.write_text(
+        '[shell_environment_policy.set]\nLOCAL_SETTING = "keep"\n'
+        + "".join(f'{key} = "/opt/homebrew/etc/ca-certificates/cert.pem"\n' for key in keys)
+    )
+    apply(home)
+    env = tomllib.loads(target.read_text())["shell_environment_policy"]["set"]
+    assert env == {"LOCAL_SETTING": "keep"}
 
 
 def test_work_source_supplies_codex_settings_without_personal_defaults(home: Path) -> None:

@@ -1,7 +1,6 @@
 #:schema https://developers.openai.com/codex/config-schema.json
 #:tombi schema.strict = false
 
-model_reasoning_summary = "auto"
 model_context_window = 500_000
 model_auto_compact_token_limit = 400_000
 default_permissions = "current-workspace"
@@ -18,22 +17,27 @@ prevent_idle_sleep = true
 memories = false
 tool_suggest = false
 default_mode_request_user_input = false  # The ask user question tool outside of plan mode
-
-# Still under development
-code_mode = true
-request_permissions_tool = true
 chronicle = false
-
-[features.multi_agent_v2]
-enabled = true
-max_concurrent_threads_per_session = 10
-
-[features.context_management]
-experimental_mode = true
+# Under development, but lets the agent request scoped grants for sandboxed commands.
+request_permissions_tool = true
 
 [agents]
 default_subagent_model = "gpt-6.2-sol"
-max_concurrent_threads_per_session = 8
+# Counts spawned agents only. Let the model select the agent runtime.
+max_concurrent_threads_per_session = 9
+
+[tools.update_plan]
+enabled = true
+
+[tui]
+status_line = [
+    "model-with-reasoning",
+    "git-branch",
+    "permissions",
+    "context-remaining",
+    "five-hour-limit",
+    "weekly-limit",
+]
 
 [memories]
 generate_memories = false
