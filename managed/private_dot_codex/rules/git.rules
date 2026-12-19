@@ -1,8 +1,4 @@
-# Git execution policy rules. Local read-only commands run inside the sandbox
-# and do not need rules. `add` intentionally runs outside the sandbox without
-# review because it must update protected Git metadata.
-# Commits and other commands that mutate history, refs, the worktree, or remotes
-# require contextual review when they need escalation.
+# Keep local reads sandboxed. Review staging and other writes to Git metadata.
 
 # Git global options can move the subcommand to a later argv position. Route
 # these forms to review instead of trying to enumerate every later mutation.
@@ -39,21 +35,12 @@ prefix_rule(
 )
 
 prefix_rule(
-    pattern = ["git", "add"],
-    decision = "allow",
-    justification = "Allow staging workflows that need to write repository metadata outside the sandbox.",
-    match = [
-        "git add managed/private_dot_codex/rules/git.rules",
-    ],
-    not_match = [
-        "git push origin main",
-    ],
-)
-
-prefix_rule(
     pattern = [
         "git",
         [
+            "add",
+            "stage",
+            "update-index",
             "commit",
             "fetch",
             "push",
@@ -86,8 +73,12 @@ prefix_rule(
         ],
     ],
     decision = "prompt",
-    justification = "Review Git commands that may create commits or mutate history, refs, the worktree, configuration, or remotes.",
+    justification = "Review Git commands that may change the index, history, refs, worktree, configuration, or remotes.",
     match = [
+        "git add README.md",
+        "git add -f .env",
+        "git stage README.md",
+        "git update-index --add README.md",
         "git commit -m test",
         "git fetch origin",
         "git push origin main",

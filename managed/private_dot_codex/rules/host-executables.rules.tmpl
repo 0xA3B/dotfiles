@@ -2,6 +2,11 @@
 # absolute invocation receives the same decision as its basename form.
 
 host_executable(
+    name = "security",
+    paths = ["/usr/bin/security"],
+)
+
+host_executable(
     name = "sudo",
     paths = ["/usr/bin/sudo"],
 )

@@ -214,9 +214,15 @@ remove it from the overlay and each account's live `settings.json`.
 Codex Managed overlays own every key they set. Each apply reverts a change you make to one of those
 keys in the Codex app, so change the overlay instead. Unrelated keys such as `model` keep their
 local values. The overlays also own the `current-workspace` network domain list, so each apply
-removes domains that only the live file lists. Claude Code and Codex allow the same
-[shared domains](managed/.chezmoitemplates/agents/allowed-domains.json). Codex adds only the OpenAI
-documentation hosts.
+removes domains that only the live file lists.
+
+Claude Code and Codex use the
+[same review criteria](managed/AGENTS.md#claude-code-and-codex-permissions) with different triggers.
+Each combines `shared` with its own list in
+[allowed-domains.json](managed/.chezmoitemplates/agents/allowed-domains.json). Claude Code adds
+GitHub for server-side auto mode. Codex adds documentation hosts and leaves GitHub unlisted so
+scripts and mise downloads can trigger network review. Codex command rules also route package
+changes and Git staging to review.
 
 To retire a Codex or uv setting, move its old key and value from the Managed overlay into a
 `*.remove.toml` or `*.remove.toml.tmpl` file in the same Overlay directory. For uv, use
@@ -245,6 +251,12 @@ The [Modify script](managed/private_dot_codex/modify_private_config.toml) remove
 to `~/.local/share` and `~/.local/state` in `current-workspace`. It preserves other profiles,
 including an old `home-workspace` profile if present. That profile grants writes across the home
 directory. Review it before selecting it.
+
+The Codex sandbox makes `~/.local/share/mise/shims`, `~/.local/share/pnpm/bin` and
+`~/.local/share/go/bin` read-only. The tools that mise runs from `~/.local/share/mise/installs`
+remain writable. To retire those exceptions, move their `"read"` entries into the Codex Removal
+overlay and apply again. Deleting them from the Managed overlay alone leaves the live settings in
+place.
 
 The Modify script also writes `auto_review.policy`. A
 [reviewer policy](https://developers.openai.com/codex/config-reference/) replaces the built-in

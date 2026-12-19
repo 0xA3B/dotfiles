@@ -12,6 +12,8 @@ import pytest
 from support import REPO
 
 pytestmark = pytest.mark.usefixtures("require_chezmoi", "codex_stub")
+# Resolve before codex_stub puts the catalog stub on PATH. CI doesn't install the Codex CLI.
+CODEX_CLI = shutil.which("codex")
 BOOTSTRAP = "run_onchange_before_05-skills-checkout.sh"
 SKILLS_FETCH = "https://github.com/0xA3B/skills.git"
 SKILLS_PUSH = "git@github.com:0xA3B/skills.git"
@@ -98,6 +100,7 @@ def test_instructions_follow_the_account_and_harness(home: Path, *, work: bool) 
     assert "0xA3B" not in claude
     assert not (home / ".codex/rules/AGENTS.md").exists()
     assert (home / ".codex/rules/ntn.rules").is_file()
+    assert (home / ".codex/rules/security.rules").is_file()
     personal = home / (".claude-personal" if work else ".claude")
     settings = json.loads((personal / "settings.json").read_text())
     assert "~/.local/share/mise" in settings["sandbox"]["filesystem"]["allowWrite"]
@@ -119,6 +122,40 @@ def test_instructions_follow_the_account_and_harness(home: Path, *, work: bool) 
             target = home / path
             assert json.loads(target.read_text())[key] == "auto"
             assert target.stat().st_mode & 0o077 == 0
+
+
+def test_codex_command_decisions(home: Path) -> None:
+    """Check the final decision across rendered rules, including overlaps and wrappers."""
+    if CODEX_CLI is None:
+        pytest.skip("Codex CLI unavailable")
+    apply(home)
+    codex_home = home / ".codex"
+    check = [CODEX_CLI, "execpolicy", "check", "--resolve-host-executables"]
+    for rule in sorted((codex_home / "rules").glob("*.rules")):
+        check.extend(["--rules", str(rule)])
+    cases = {
+        "git status": None,
+        "git add README.md": "prompt",
+        "/usr/bin/git stage README.md": "prompt",
+        "npm i": "prompt",
+        "npm init vite": "prompt",
+        "mise up": "prompt",
+        "mise exec -- npm install": "prompt",
+        "mise exec -- pnpm approve-builds": "prompt",
+        "mise exec -- uv run -w requests script.py": "prompt",
+        "mise exec -- uv publish": "prompt",
+        "mise exec -- npm run test": None,
+        "security find-generic-password -w": "forbidden",
+        "/usr/bin/security find-generic-password -g -s example": "forbidden",
+        "security find-generic-password -wa example": "forbidden",
+        "security find-generic-password -s example -w": "prompt",
+    }
+    for command, expected in cases.items():
+        output = subprocess.check_output(  # noqa: S603
+            [*check, "--", *command.split()],
+            env={**os.environ, "CODEX_HOME": str(codex_home)},
+        )
+        assert json.loads(output).get("decision") == expected, command
 
 
 def test_claude_retains_local_hooks_but_replaces_permission_and_sandbox_arrays(home: Path) -> None:
@@ -199,23 +236,46 @@ def test_codex_enforces_managed_settings_and_keeps_unmanaged_ones(
     for path in claude["sandbox"]["filesystem"]["allowWrite"]:
         assert paths[path] == "write"
     assert paths["~/.local/state/mise/trusted-configs"] == "read"
-    domains = profile["network"]["domains"]
-    shared = claude["sandbox"]["network"]["allowedDomains"]
-    assert "api.github.com" in shared
-    openai = [
-        "chatgpt.com",
-        "api.openai.com",
-        "developers.openai.com",
-        "platform.openai.com",
-        "learn.chatgpt.com",
-    ]
-    assert domains == dict.fromkeys([*shared, *openai], "allow")
+    for directory in ("mise/shims", "pnpm/bin", "go/bin"):
+        assert paths[f"~/.local/share/{directory}"] == "read"
+    assert config["features"]["network_proxy"] is True
+    assert config["features"]["request_permissions_tool"] is True
     assert (home / ".codex").stat().st_mode & 0o077 == 0
     assert target.stat().st_mode & 0o077 == 0
     assert not (home / ".codex/config.toml.d").exists()
     assert not (home / ".codex/config.default.toml").exists()
     apply(home)
     assert target.read_text() == text
+
+
+@pytest.mark.parametrize("work", [False, True], ids=["personal", "work"])
+def test_sandbox_domains_follow_the_harness(home: Path, *, work: bool) -> None:
+    target = home / ".codex/config.toml"
+    target.parent.mkdir()
+    target.write_text(
+        "[permissions.current-workspace.network.domains]\n"
+        '"github.com" = "allow"\n"api.github.com" = "allow"\n'
+        '"chatgpt.com" = "allow"\n"api.openai.com" = "allow"\n'
+    )
+    apply(home, work=work)
+    config = tomllib.loads(target.read_text())
+    domains = config["permissions"]["current-workspace"]["network"]["domains"]
+    policy = json.loads(
+        (home.parent / "managed/.chezmoitemplates/agents/allowed-domains.json").read_text()
+    )
+    shared = set(policy["shared"])
+    assert {"registry.npmjs.org", "pypi.org", "files.pythonhosted.org"} <= shared
+    assert domains == dict.fromkeys(shared | set(policy["codex"]), "allow")
+    assert {"developers.openai.com", "learn.chatgpt.com", "platform.openai.com"} <= domains.keys()
+    github = {"github.com", "api.github.com"}
+    assert domains.keys().isdisjoint(github | {"chatgpt.com", "api.openai.com", "api.notion.com"})
+    accounts = [".claude", ".claude-personal"] if work else [".claude"]
+    for account in accounts:
+        settings = json.loads((home / account / "settings.json").read_text())
+        allowed = set(settings["sandbox"]["network"]["allowedDomains"])
+        assert allowed == shared | set(policy["claude"])
+        assert github <= allowed
+        assert allowed.isdisjoint(policy["codex"])
 
 
 @pytest.mark.parametrize("work", [False, True], ids=["personal", "work"])
@@ -304,6 +364,14 @@ def test_codex_shell_environment(home: Path, *, work: bool) -> None:
         assert env[key] == claude[key]
     local = Path(env["XDG_DATA_HOME"]).parent
     paths = env["PATH"].split(":")
+    filesystem = config["permissions"]["current-workspace"]["filesystem"]
+    writable = [Path(key) for key, access in filesystem.items() if access == "write"]
+    for entry in paths:
+        path = Path(entry)
+        if path.is_relative_to(local.parent):
+            path = Path("~") / path.relative_to(local.parent)
+        if any(path.is_relative_to(root) for root in writable):
+            assert filesystem[str(path)] == "read"
     if work:
         assert paths.pop(0) == str(local / "bin/work")
     assert paths[:3] == [

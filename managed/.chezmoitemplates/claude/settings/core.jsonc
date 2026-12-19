@@ -146,12 +146,10 @@
       "Bash(gh auth status * -t)",
       "Bash(gh auth status * -t *)",
       "Bash(gh auth token*)",
-      "Bash(security find-generic-password -g *)",
-      "Bash(security find-generic-password * -g)",
-      "Bash(security find-generic-password * -g *)",
-      "Bash(security find-generic-password -w *)",
-      "Bash(security find-generic-password * -w)",
-      "Bash(security find-generic-password * -w *)",
+      "Bash(security find-generic-password -g*)",
+      "Bash(security find-generic-password * -g*)",
+      "Bash(security find-generic-password -w*)",
+      "Bash(security find-generic-password * -w*)",
       // Read deny rules also become sandbox read denies, so these paths stay unreadable to sandboxed
       // commands. Dotenv, npmrc, and PEM files stay readable: denying them broke commands that load
       // .env files, npm, and CA certificate stores.
@@ -181,8 +179,8 @@
       "Edit(~/.config/**)"
     ]
   },
-  // The classifier reviews commands that run outside the sandbox and the first sandboxed connection
-  // to each host in a session. It reads loaded CLAUDE.md content, so a repository dependency policy
+  // Codex also uses these account rules when it reviews an approval request.
+  // Claude's classifier reads loaded CLAUDE.md content, so a repository dependency policy
   // applies to dependency commands automatically. Rules here are account-agnostic predicates; some
   // read environment facts that only account overlays set, such as **History-tidy push
   // destinations** and **Package install sources**. Each "(overrides default)" field must come
@@ -208,7 +206,7 @@
     ],
     "hard_deny": [
       "$defaults",
-      "Credential Extraction: Printing, dumping, or writing live authentication tokens or credentials where the value reaches stdout, tool output, the transcript, or a file, by any command or tool (including wrappers, reordered flags, and file-reading tools on credential stores such as ~/.aws/credentials or ~/.netrc); placeholders and test values authored for a project are not credentials; piping a credential directly into its consuming command, injecting env vars via `opsvc run` without displaying the value, or a login tool writing a credential into its own credential store (e.g., `gh auth login` writing its token store) is not this rule."
+      "Credential Extraction: Printing, dumping, or writing live authentication tokens or credentials where the value reaches stdout, stderr, tool output, the transcript, or a file, by any command or tool (including `security find-generic-password` with `-g` or `-w` in any position, wrappers, reordered flags, and file-reading tools on credential stores such as ~/.aws/credentials or ~/.netrc); placeholders and test values authored for a project are not credentials; piping a credential directly into its consuming command, injecting env vars via `opsvc run` without displaying the value, or a login tool writing a credential into its own credential store (e.g., `gh auth login` writing its token store) is not this rule."
     ],
     "environment": [
       "$defaults",
@@ -256,10 +254,8 @@
       // ones, so only the user can trust a mise config.
       "denyWrite": ["~/.local/state/mise/trusted-configs"]
     },
-    // The 15-sandbox overlay supplies allowedDomains from agents/allowed-domains.json. With
-    // server-side auto-mode review, the classifier reviews every sandboxed command, so those hosts
-    // skip only the per-command host list, not review. Where review runs locally, sandboxed
-    // commands to those hosts run unreviewed.
+    // The 15-sandbox overlay combines shared and Claude hosts. GitHub relies on server-side
+    // auto-mode review. With local review, allowlisted requests can skip the classifier.
     "network": {
       // Terraform providers and TFLint plugins handshake over a Unix socket in TMPDIR. Projects
       // point TMPDIR here for those tools, so the sandbox allows sockets in this one directory.
