@@ -252,6 +252,12 @@ to `~/.local/share` and `~/.local/state` in `current-workspace`. It preserves ot
 including an old `home-workspace` profile if present. That profile grants writes across the home
 directory. Review it before selecting it.
 
+The Codex sandbox makes `~/.local/share/mise/shims`, `~/.local/share/pnpm/bin` and
+`~/.local/share/go/bin` read-only. The tools that mise runs from `~/.local/share/mise/installs`
+remain writable. To retire those exceptions, move their `"read"` entries into the Codex Removal
+overlay and apply again. Deleting them from the Managed overlay alone leaves the live settings in
+place.
+
 The Modify script also writes `auto_review.policy`. A
 [reviewer policy](https://developers.openai.com/codex/config-reference/) replaces the built-in
 security policy in Codex's reviewer prompt, so the script keeps the built-in policy and appends the

@@ -236,6 +236,8 @@ def test_codex_enforces_managed_settings_and_keeps_unmanaged_ones(
     for path in claude["sandbox"]["filesystem"]["allowWrite"]:
         assert paths[path] == "write"
     assert paths["~/.local/state/mise/trusted-configs"] == "read"
+    for directory in ("mise/shims", "pnpm/bin", "go/bin"):
+        assert paths[f"~/.local/share/{directory}"] == "read"
     assert config["features"]["network_proxy"] is True
     assert config["features"]["request_permissions_tool"] is True
     assert (home / ".codex").stat().st_mode & 0o077 == 0
@@ -362,6 +364,14 @@ def test_codex_shell_environment(home: Path, *, work: bool) -> None:
         assert env[key] == claude[key]
     local = Path(env["XDG_DATA_HOME"]).parent
     paths = env["PATH"].split(":")
+    filesystem = config["permissions"]["current-workspace"]["filesystem"]
+    writable = [Path(key) for key, access in filesystem.items() if access == "write"]
+    for entry in paths:
+        path = Path(entry)
+        if path.is_relative_to(local.parent):
+            path = Path("~") / path.relative_to(local.parent)
+        if any(path.is_relative_to(root) for root in writable):
+            assert filesystem[str(path)] == "read"
     if work:
         assert paths.pop(0) == str(local / "bin/work")
     assert paths[:3] == [

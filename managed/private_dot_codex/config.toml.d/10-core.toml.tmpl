@@ -90,6 +90,10 @@ extends = ":workspace"
 {{ . | quote }} = "write"
 {{ end -}}
 "~/.local/state/mise/trusted-configs" = "read"
+# Review changes to executables on PATH while their parent directories stay writable.
+"~/.local/share/mise/shims" = "read"
+"~/.local/share/pnpm/bin" = "read"
+"~/.local/share/go/bin" = "read"
 
 [permissions.current-workspace.network]
 enabled = true
