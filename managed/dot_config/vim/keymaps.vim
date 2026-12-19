@@ -17,6 +17,9 @@ if !has('nvim-0.11')
 endif
 nmap <Leader>[ [b
 nmap <Leader>] ]b
+" Hold Option to scan when the terminal sends Alt. VS Code uses Cmd+Shift instead.
+nmap <M-[> [b
+nmap <M-]> ]b
 nnoremap <Leader>bb <C-^>
 
 " Clear search highlighting.
