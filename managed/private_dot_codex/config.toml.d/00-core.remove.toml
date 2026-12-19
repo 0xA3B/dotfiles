@@ -1,0 +1,25 @@
+# Return model-selected behavior to Codex on machines with the old overrides.
+model_reasoning_summary = "auto"
+
+[features]
+code_mode = true
+
+[features.context_management]
+experimental_mode = true
+
+[features.multi_agent_v2]
+enabled = true
+# This limit counted the primary agent and took precedence over [agents].
+max_concurrent_threads_per_session = 10
+
+# The Managed overlay sets these while the Homebrew bundle exists.
+[shell_environment_policy.set]
+SSL_CERT_FILE = "/opt/homebrew/etc/ca-certificates/cert.pem"
+REQUESTS_CA_BUNDLE = "/opt/homebrew/etc/ca-certificates/cert.pem"
+NODE_EXTRA_CA_CERTS = "/opt/homebrew/etc/ca-certificates/cert.pem"
+CURL_CA_BUNDLE = "/opt/homebrew/etc/ca-certificates/cert.pem"
+
+# Retire broad grants now that individual tool directories are writable.
+[permissions.current-workspace.filesystem]
+"~/.local/share" = "write"
+"~/.local/state" = "write"

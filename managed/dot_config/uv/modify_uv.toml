@@ -23,7 +23,7 @@ add_helper_path()
 
 from chezmoi_modify.exceptions import ChezmoiModifyError
 from chezmoi_modify.source import read_overlay_directory
-from chezmoi_modify.toml import compose_toml_overlays, merge_toml_overlay
+from chezmoi_modify.toml import compose_toml_directory, merge_toml_overlay
 
 # uv identifies an index by its URL, so overlays and the live file match entries by it.
 ARRAY_TABLE_IDENTITY = frozendict({"index": ("url",)})
@@ -37,13 +37,14 @@ def main() -> None:
     modify_script = os.environ.get("CHEZMOI_SOURCE_FILE", "")
     if not modify_script:
         sys.exit("modify_uv.toml: CHEZMOI_SOURCE_FILE is not set")
-    managed = compose_toml_overlays(
+    managed, removals = compose_toml_directory(
         read_overlay_directory(modify_script),
         array_table_identity=ARRAY_TABLE_IDENTITY,
     )
     result = merge_toml_overlay(
         sys.stdin.read(),
         managed,
+        removals=removals,
         array_table_identity=ARRAY_TABLE_IDENTITY,
     )
     for diagnostic in result.diagnostics:

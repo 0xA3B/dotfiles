@@ -211,12 +211,28 @@ This removes local-only grants. For `hooks.SessionStart`, the
 Orca's, and appends missing groups from the overlays. To retire a managed `SessionStart` hook,
 remove it from the overlay and each account's live `settings.json`.
 
-The Codex overlays own every key they set. Each apply reverts a change you make to one of those keys
-in the Codex app, so change the overlay instead. Keys that no overlay sets, such as `model`, keep
-their local values. The overlays also own the `current-workspace` network domain list, so each apply
+Codex Managed overlays own every key they set. Each apply reverts a change you make to one of those
+keys in the Codex app, so change the overlay instead. Unrelated keys such as `model` keep their
+local values. The overlays also own the `current-workspace` network domain list, so each apply
 removes domains that only the live file lists. Claude Code and Codex allow the same
 [shared domains](managed/.chezmoitemplates/agents/allowed-domains.json). Codex adds only the OpenAI
 documentation hosts.
+
+To retire a Codex or uv setting, move its old key and value from the Managed overlay into a
+`*.remove.toml` or `*.remove.toml.tmpl` file in the same Overlay directory. For uv, use
+[`managed/dot_config/uv/uv.toml.d/`](managed/dot_config/uv/uv.toml.d/). The
+[Codex Removal overlay](managed/private_dot_codex/config.toml.d/00-core.remove.toml) removes
+`model_reasoning_summary = "auto"` but preserves `"concise"`. Each apply checks the rule again until
+you delete it. To stop managing a key and leave its current value alone, omit the removal.
+
+Use standard TOML tables or dotted keys to select nested settings. The Modify script removes tables
+that become empty and keeps tables that were already empty. Arrays and inline tables in a Removal
+overlay must match in full. If removing a nested key would make the remaining inline table match
+another rule on the next apply, the script stops without writing. Choose either the whole table or
+its individual keys for removal.
+
+A removal never overrides a Managed overlay from any active source. File order only affects how
+Managed overlays compose.
 
 The [Codex shell settings](managed/private_dot_codex/config.toml.d/10-core.toml.tmpl) disable login
 shells and shell snapshots for agent commands. Codex inherits the core environment and sets `PATH`

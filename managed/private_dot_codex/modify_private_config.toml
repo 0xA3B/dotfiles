@@ -33,7 +33,7 @@ add_helper_path()
 from chezmoi_modify.exceptions import ChezmoiModifyError
 from chezmoi_modify.jsonc import compose_jsonc_overlays
 from chezmoi_modify.source import read_overlay_directory
-from chezmoi_modify.toml import coalesce_toml_tables, compose_toml_overlays, merge_toml_overlay
+from chezmoi_modify.toml import coalesce_toml_tables, compose_toml_directory, merge_toml_overlay
 
 # Codex and the work or personal Claude account in ~/.claude serve the same account, so the
 # Claude auto-mode rules are the canonical review rules for both.
@@ -74,19 +74,13 @@ def migrate(live: str, managed: str) -> str:
     if "sandbox_mode" in document or "sandbox_workspace_write" in document:
         msg = "Migrate sandbox_mode and sandbox_workspace_write before using profiles."
         raise ChezmoiModifyError(msg)
-    # Reject a non-table auto_review; the merge writes the reviewer policy into it.
+    # Reject malformed tables before merging policy, environment, or permission settings.
     table_at(document, "auto_review")
+    table_at(document, "shell_environment_policy", "set")
+    table_at(managed_document, "shell_environment_policy", "set")
+    table_at(document, "permissions", "current-workspace", "filesystem")
+    # This obsolete setting must go regardless of its value.
     table_at(document, "shell_environment_policy").pop("experimental_use_profile", None)
-    # If the Homebrew bundle disappears, stop pointing clients at the missing file.
-    env = table_at(document, "shell_environment_policy", "set")
-    managed_env = table_at(managed_document, "shell_environment_policy", "set")
-    for key in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "CURL_CA_BUNDLE"):
-        if key not in managed_env and env.get(key) == "/opt/homebrew/etc/ca-certificates/cert.pem":
-            del env[key]
-    paths = table_at(document, "permissions", "current-workspace", "filesystem")
-    for path in ("~/.local/share", "~/.local/state"):
-        if paths.get(path) == "write":
-            del paths[path]
     return tomlkit.dumps(document)
 
 
@@ -183,11 +177,11 @@ def main() -> None:
     script = os.environ.get("CHEZMOI_SOURCE_FILE", "")
     if not script:
         sys.exit("modify_private_config.toml: CHEZMOI_SOURCE_FILE is not set")
-    managed = compose_toml_overlays(read_overlay_directory(script))
+    managed, removals = compose_toml_directory(read_overlay_directory(script))
     managed = with_reviewer_policy(managed, reviewer_policy())
     # Codex appends entries for new plugins and projects at the end of the file.
     live = coalesce_toml_tables(sys.stdin.read(), set(tomlkit.parse(managed))).text
-    result = merge_toml_overlay(migrate(live, managed), managed)
+    result = merge_toml_overlay(migrate(live, managed), managed, removals=removals)
     for diagnostic in result.diagnostics:
         print(f"{diagnostic.severity}: {diagnostic.message}", file=sys.stderr)
     sys.stdout.write(result.text)

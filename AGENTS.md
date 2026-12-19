@@ -96,12 +96,14 @@ before you continue. Change this section through `engineering:ubiquitous-languag
   directory**, that authoritatively sets selected keys or settings in a live target while preserving
   unrelated live configuration. Aliases to avoid: managed file, sidecar, layer.
 - **Overlay directory**: A source-only directory named after its target with a `.d` suffix, such as
-  `private_dot_claude/settings.json.d/`, that holds **Managed overlays** for one **Modify script**,
-  unlike a drop-in directory, which the target's own tool reads. Aliases to avoid: settings.d, layer
+  `private_dot_claude/settings.json.d/`, that holds overlays for one **Modify script**, unlike a
+  drop-in directory, which the target's own tool reads. Aliases to avoid: settings.d, layer
   directory.
 - **Default overlay**: A repo-owned file, usually named `*.default.*`, that supplies missing
   settings or an absent unstructured target without changing existing values. Aliases to avoid:
   default file, fallback, sidecar.
+- **Removal overlay**: A repo-owned file such as `*.remove.toml` that deletes a live setting only
+  when its key and value match a retired setting.
 - **Modify script**: A chezmoi `modify_` script or modify template that transforms existing
   target-file content instead of replacing the whole file. Aliases to avoid: merge script,
   transform.
@@ -117,6 +119,8 @@ Relationships:
   to its live target file.
 - A **Modify script** may apply a **Default overlay** before a **Managed overlay**, so managed
   values win while existing live values win over defaults.
+- The Codex and uv **Modify scripts** apply each **Removal overlay** independently to live TOML. A
+  **Managed overlay** from any active source takes precedence over a removal.
 - A **Modify script** in the **Primary source** composes the **Managed overlays** of its **Overlay
   directory** from the **Primary source**, then from the same path in each **Secondary source**
   alphabetically, and within each source in file-name order, so a `10-` or `20-` name prefix sets
