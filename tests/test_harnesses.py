@@ -85,6 +85,7 @@ def test_instructions_follow_the_account_and_harness(home: Path, *, work: bool) 
     templates = home.parent / "managed/.chezmoitemplates"
     (templates / "agents/user.md").write_text("shared-marker\n")
     (templates / "codex.md").write_text("codex-marker\n")
+    (templates / "antigravity.md").write_text("antigravity-marker\n")
     with (templates / "claude/user.md").open("a") as fragment:
         fragment.write("\nclaude-marker\n")
     apply(home, work=work)
@@ -96,6 +97,8 @@ def test_instructions_follow_the_account_and_harness(home: Path, *, work: bool) 
     assert "claude-marker" not in codex
     assert "codex-marker" in codex
     assert "codex-marker" not in claude
+    assert "antigravity-marker" not in claude
+    assert "antigravity-marker" not in codex
     assert ("0xA3B" in codex) is not work
     assert "0xA3B" not in claude
     assert not (home / ".codex/rules/AGENTS.md").exists()
@@ -113,6 +116,7 @@ def test_instructions_follow_the_account_and_harness(home: Path, *, work: bool) 
         rules = (home / ".gemini/AGENTS.md").read_text()
         assert "0xA3B" in rules
         assert "shared-marker" in rules
+        assert "antigravity-marker" in rules
         assert "claude-marker" not in rules
         assert "codex-marker" not in rules
         for path, key in (
@@ -276,6 +280,16 @@ def test_sandbox_domains_follow_the_harness(home: Path, *, work: bool) -> None:
         assert allowed == shared | set(policy["claude"])
         assert github <= allowed
         assert allowed.isdisjoint(policy["codex"])
+    if not work:
+        agy = json.loads((home / ".gemini/antigravity-cli/settings.json").read_text())
+        agy_domains = {
+            rule.removeprefix("read_url(").removesuffix(")")
+            for rule in agy["permissions"]["allow"]
+            if rule.startswith("read_url(") and rule.endswith(")")
+        }
+        assert agy_domains == shared | set(policy["antigravity"])
+        assert "antigravity.google" in agy_domains
+        assert agy_domains.isdisjoint(github | {"api.notion.com"} | set(policy["codex"]))
 
 
 @pytest.mark.parametrize("work", [False, True], ids=["personal", "work"])
@@ -432,32 +446,143 @@ def test_personal_harnesses_keep_local_state_and_apply_restrictions(home: Path) 
     t3.write_text('{"defaultRuntimeMode":"full-access","providers":{"local":true}}')
     agy = home / ".gemini/antigravity-cli/settings.json"
     agy.parent.mkdir(parents=True)
-    agy.write_text('{"verbosity":"low","permissions":{"deny":["command(local)"]}}')
+    trusted_workspace = str(home / "trusted")
+    agy.write_text(
+        json.dumps(
+            {
+                "verbosity": "low",
+                "model": "Gemini 4 Neon (High)",
+                "trustedWorkspaces": [trusted_workspace],
+                "permissions": {
+                    "allow": ["command(stale)", "read_url(stale.example)"],
+                    "ask": ["command(stale-ask)"],
+                    "deny": ["command(stale-deny)"],
+                },
+            }
+        )
+    )
     apply(home)
     assert json.loads(t3.read_text()) == {
         "defaultRuntimeMode": "auto",
         "providers": {"local": True},
     }
     settings = json.loads(agy.read_text())
+    assert settings["$schema"] == "https://antigravity.google/schemas/v1/settings.json"
     assert settings["verbosity"] == "low"
+    assert settings["model"] == "Gemini 4 Neon (High)"
+    assert settings["trustedWorkspaces"] == [trusted_workspace]
+    assert settings["agentMode"] == "auto"
     assert settings["enableTerminalSandbox"] is True
-    assert "command(local)" in settings["permissions"]["deny"]
-    assert "command(gh auth token)" in settings["permissions"]["deny"]
-    assert "command(sudo)" in settings["permissions"]["ask"]
-    for prefix in ("claude", "codex"):
-        assert f"command({prefix})" in settings["permissions"]["ask"]
-    for command in (
-        "claude --dangerously-skip-permissions",
-        "codex --yolo",
-        "codex exec --yolo",
-        "codex --dangerously-bypass-approvals-and-sandbox",
-        "codex exec --dangerously-bypass-approvals-and-sandbox",
-    ):
-        assert f"command({command})" in settings["permissions"]["deny"]
-    assert any(
-        rule.startswith("write_file(") and rule.endswith("/.local/state/mise/trusted-configs)")
-        for rule in settings["permissions"]["deny"]
+    assert settings["toolPermission"] == "proceed-in-sandbox"
+
+    # Authoritative overlay replacement drops stale permission grants and restrictions.
+    perms = settings["permissions"]
+    assert "command(stale)" not in perms["allow"]
+    assert "read_url(stale.example)" not in perms["allow"]
+    assert "command(stale-ask)" not in perms["ask"]
+    assert "command(stale-deny)" not in perms["deny"]
+
+    # Every rule matches Antigravity's official settings schema permissionRule pattern.
+    rule_pattern = re.compile(
+        r"^(command|read_file|write_file|read_url|execute_url|mcp|unsandboxed)\(.*\)$"
     )
+    for bucket in ("allow", "ask", "deny"):
+        for rule in perms[bucket]:
+            assert rule_pattern.match(rule), rule
+
+    def command_targets(rules: list[str]) -> set[str]:
+        return {
+            rule.removeprefix("command(").removesuffix(")")
+            for rule in rules
+            if rule.startswith("command(") and rule.endswith(")")
+        }
+
+    allow_commands = command_targets(perms["allow"])
+    ask_commands = command_targets(perms["ask"])
+    deny_commands = command_targets(perms["deny"])
+    assert {"gh pr view", "opsvc whoami"} <= allow_commands
+    # No ask or deny prefix rule may shadow an allowed command (Deny > Ask > Allow).
+    for allowed in allow_commands:
+        allowed_tokens = allowed.split()
+        for restricted in ask_commands | deny_commands:
+            restricted_tokens = restricted.split()
+            assert allowed_tokens[: len(restricted_tokens)] != restricted_tokens, (
+                allowed,
+                restricted,
+            )
+    assert not any(command.startswith("gh auth status") for command in allow_commands)
+
+    assert ask_commands == {
+        "sudo",
+        "agy",
+        "claude",
+        "codex",
+        "gh auth login",
+        "gh auth logout",
+        "gh auth refresh",
+        "gh auth switch",
+        "npm publish",
+        "pnpm publish",
+        "uv publish",
+        "mise trust",
+        "direnv allow",
+        "pnpm approve-builds",
+        "op",
+        "security",
+    }
+    home_dir = str(Path.home())
+    for relative in (
+        ".config",
+        ".local/share/mise/shims",
+        ".local/share/pnpm/bin",
+        ".local/share/go/bin",
+    ):
+        assert f"write_file({home_dir}/{relative})" in perms["ask"]
+
+    assert deny_commands == {
+        "agy --dangerously-skip-permissions",
+        "claude --dangerously-skip-permissions",
+        "claude --allow-dangerously-skip-permissions",
+        "claude --permission-mode bypassPermissions",
+        "claude --permission-mode=bypassPermissions",
+        "codex --yolo",
+        "codex --dangerously-bypass-approvals-and-sandbox",
+        "codex --sandbox danger-full-access",
+        "codex -s danger-full-access",
+        "codex exec --yolo",
+        "codex exec --dangerously-bypass-approvals-and-sandbox",
+        "codex exec --sandbox danger-full-access",
+        "codex exec -s danger-full-access",
+        "gh auth token",
+        "gh auth status --show-token",
+        "gh auth status -t",
+        "gh auth status --active --show-token",
+        "gh auth status --active -t",
+        "gh auth status --hostname github.com --show-token",
+        "gh auth status --hostname github.com -t",
+        "gh auth status --active --hostname github.com --show-token",
+        "gh auth status --active --hostname github.com -t",
+        "ntn auth token",
+        "security find-generic-password -g",
+        "security find-generic-password -w",
+    }
+    assert f"write_file({home_dir}/.local/state/mise/trusted-configs)" in perms["deny"]
+
+    uid = os.getuid()
+    writable_template = (
+        home.parent / "managed/.chezmoitemplates/agents/writable-paths.json"
+    ).read_text()
+    expected_writes = {
+        f"write_file({home_dir}/{entry.removeprefix('~/')})"
+        for entry in json.loads(writable_template.replace("{{ .chezmoi.uid }}", str(uid)))
+    }
+    actual_writes = {
+        rule for rule in perms["allow"] if rule.startswith("write_file(") and rule.endswith(")")
+    }
+    assert f"write_file({home_dir}/.local/share/mise)" in actual_writes
+    assert actual_writes == expected_writes
+    assert not any(rule.startswith("write_file(~/") for rule in perms["allow"])
+
     claude = json.loads((home / ".claude/settings.json").read_text())
     for path in (
         ".aws/credentials",
@@ -470,12 +595,11 @@ def test_personal_harnesses_keep_local_state_and_apply_restrictions(home: Path) 
     ):
         claude_patterns = {f"Read(~/{path})", f"Read(~/{path}/**)"}
         assert claude_patterns.intersection(claude["permissions"]["deny"])
-        assert any(
-            rule.startswith("read_file(") and rule.endswith(f"/{path})")
-            for rule in settings["permissions"]["deny"]
-        )
+        assert f"read_file({home_dir}/{path})" in perms["deny"]
+    assert f"read_file({home_dir}/.ssh)" in perms["deny"]
     assert not (t3.parent / "settings.managed.json").exists()
     assert not (agy.parent / "settings.managed.json").exists()
+    assert not (agy.parent / "settings.json.d").exists()
     manifest = home / ".gemini/config/skills.json"
     assert json.loads(manifest.read_text()) == {"entries": [{"path": "~/.agents/skills"}]}
     local = '{"entries":[{"path":"~/chosen-skills"}]}'
@@ -484,6 +608,14 @@ def test_personal_harnesses_keep_local_state_and_apply_restrictions(home: Path) 
     apply(home)
     assert agy.read_text() == previous
     assert manifest.read_text() == local
+
+    # Reordering managed string arrays in the live file is treated as a semantic no-op.
+    reordered = json.loads(previous)
+    reordered["permissions"]["deny"] = list(reversed(reordered["permissions"]["deny"]))
+    reordered_text = f"{json.dumps(reordered, indent=2)}\n"
+    agy.write_text(reordered_text)
+    apply(home)
+    assert agy.read_text() == reordered_text
 
 
 @pytest.fixture

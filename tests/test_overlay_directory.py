@@ -192,15 +192,17 @@ def test_rejects_a_modify_script_path_outside_the_primary_source(modify_script: 
 
 
 _REPO = Path(__file__).resolve().parent.parent
-_MODIFY_BODY = "modify_claude_settings.py"
+_MODIFY_BODIES = ("modify_claude_settings.py", "modify_antigravity_settings.py")
 
 
-def chezmoi_cat(tmp_path: Path, repo: Path, target: Path) -> subprocess.CompletedProcess[str]:
+def chezmoi_cat(
+    tmp_path: Path, repo: Path, target: Path, modify_body: str = "modify_claude_settings.py"
+) -> subprocess.CompletedProcess[str]:
     """Render a target through chezmoi with the repository's real tools and modify body."""
     (repo / "tools").symlink_to(_REPO / "tools")
     templates = repo / "managed/.chezmoitemplates"
     templates.mkdir(parents=True, exist_ok=True)
-    shutil.copy(_REPO / "managed/.chezmoitemplates" / _MODIFY_BODY, templates)
+    shutil.copy(_REPO / "managed/.chezmoitemplates" / modify_body, templates)
     return subprocess.run(  # noqa: S603
         [  # noqa: S607
             "chezmoi",
@@ -221,11 +223,13 @@ def chezmoi_cat(tmp_path: Path, repo: Path, target: Path) -> subprocess.Complete
     )
 
 
+@pytest.mark.parametrize("modify_body", _MODIFY_BODIES, ids=["claude", "antigravity"])
 def test_modify_script_applies_the_composed_overlays_to_the_live_file(
     tmp_path: Path,
     repo: Path,
+    modify_body: str,
 ) -> None:
-    write(repo / "managed" / MODIFY_SCRIPT, f'{{{{- template "{_MODIFY_BODY}" . -}}}}\n')
+    write(repo / "managed" / MODIFY_SCRIPT, f'{{{{- template "{modify_body}" . -}}}}\n')
     write(
         repo / "managed" / OVERLAY_DIRECTORY / "10-core.jsonc",
         '{\n  // Core.\n  "theme": "dark",\n  "deny": ["Bash(sudo *)"],\n}\n',
@@ -234,7 +238,7 @@ def test_modify_script_applies_the_composed_overlays_to_the_live_file(
     write(work / OVERLAY_DIRECTORY / "50-work.jsonc", '{"deny": ["Bash(tool *)"]}\n')
     target = write(tmp_path / "home/.app/settings.json", '{"local": "→ kept", "theme": "light"}\n')
 
-    result = chezmoi_cat(tmp_path, repo, target)
+    result = chezmoi_cat(tmp_path, repo, target, modify_body)
 
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
@@ -245,11 +249,13 @@ def test_modify_script_applies_the_composed_overlays_to_the_live_file(
     assert "→ kept" in result.stdout
 
 
+@pytest.mark.parametrize("modify_body", _MODIFY_BODIES, ids=["claude", "antigravity"])
 def test_modify_script_keeps_the_live_text_when_only_array_order_differs(
     tmp_path: Path,
     repo: Path,
+    modify_body: str,
 ) -> None:
-    write(repo / "managed" / MODIFY_SCRIPT, f'{{{{- template "{_MODIFY_BODY}" . -}}}}\n')
+    write(repo / "managed" / MODIFY_SCRIPT, f'{{{{- template "{modify_body}" . -}}}}\n')
     write(
         repo / "managed" / OVERLAY_DIRECTORY / "10-core.jsonc", '{"p": {"deny": ["Bash(sudo *)"]}}'
     )
@@ -258,20 +264,22 @@ def test_modify_script_keeps_the_live_text_when_only_array_order_differs(
     live = '{\n  "p": {"deny": ["Bash(tool *)", "Bash(sudo *)"]}\n}\n'
     target = write(tmp_path / "home/.app/settings.json", live)
 
-    result = chezmoi_cat(tmp_path, repo, target)
+    result = chezmoi_cat(tmp_path, repo, target, modify_body)
 
     assert result.returncode == 0, result.stderr
     assert result.stdout == live
 
 
+@pytest.mark.parametrize("modify_body", _MODIFY_BODIES, ids=["claude", "antigravity"])
 def test_modify_script_fails_without_writing_when_an_overlay_is_missing(
     tmp_path: Path,
     repo: Path,
+    modify_body: str,
 ) -> None:
-    write(repo / "managed" / MODIFY_SCRIPT, f'{{{{- template "{_MODIFY_BODY}" . -}}}}\n')
+    write(repo / "managed" / MODIFY_SCRIPT, f'{{{{- template "{modify_body}" . -}}}}\n')
     target = write(tmp_path / "home/.app/settings.json", '{"deny": ["Bash(tool *)"]}\n')
 
-    result = chezmoi_cat(tmp_path, repo, target)
+    result = chezmoi_cat(tmp_path, repo, target, modify_body)
 
     assert result.returncode != 0
     assert "active source work has no checkout" in result.stderr

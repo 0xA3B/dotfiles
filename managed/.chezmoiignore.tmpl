@@ -25,7 +25,6 @@
 {{- else }}
 !.gemini/AGENTS.md
 .t3/userdata/settings.managed.json
-.gemini/antigravity-cli/settings.managed.json
 {{- end }}
 
 # Existing modify-script inputs are source-only.
@@ -41,6 +40,8 @@ Library/Application Support/Code/User/settings.managed.jsonc
 .config/uv/uv.toml.d/**
 .codex/config.toml.d
 .codex/config.toml.d/**
+.gemini/antigravity-cli/settings.json.d
+.gemini/antigravity-cli/settings.json.d/**
 
 # Action inputs are consumed from the source tree instead of materializing.
 Library/Application Support/Code/User/extensions.managed.txt

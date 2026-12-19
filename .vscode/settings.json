@@ -19,7 +19,7 @@
     "**/private_dot_codex/rules/host-executables.rules.tmpl": "codex-rules",
     "**/private_dot_gemini/private_AGENTS.md.tmpl": "markdown",
     "**/private_dot_gemini/private_antigravity-cli/modify_private_settings.json.tmpl": "python",
-    "**/private_dot_gemini/private_antigravity-cli/settings.managed.json.tmpl": "json",
+    "**/private_dot_gemini/private_antigravity-cli/settings.json.d/*.jsonc.tmpl": "jsonc",
     "**/private_dot_gemini/private_config/create_private_plugins.json.tmpl": "json",
     "**/private_dot_t3/private_userdata/modify_private_settings.json.tmpl": "python",
     "**/private_dot_t3/private_userdata/settings.managed.json.tmpl": "json",

@@ -57,12 +57,16 @@ More specific `AGENTS.md` files retain implementation details for their director
   [skills checkout](run_onchange_before_05-skills-checkout.sh). Keep checkout setup independent of
   the harnesses that consume it. Preserve local branches and edits.
 - Only Claude has a separate personal account on work machines. Gate personal Codex settings,
-  Antigravity, and T3 Code on `work_machine`. The
-  [personal settings Modify script](.chezmoitemplates/modify_personal_settings.py) adds restrictions
-  to existing arrays. Keep allow lists out of it because removing an entry from the source leaves it
-  in place on existing machines.
+  Antigravity, and T3 Code on `work_machine`. Antigravity settings come from
+  [`private_dot_gemini/private_antigravity-cli/settings.json.d`](private_dot_gemini/private_antigravity-cli/settings.json.d)
+  through the [Antigravity Modify script](.chezmoitemplates/modify_antigravity_settings.py), which
+  replaces every array an overlay sets. Leave runtime-managed keys such as `model`, `gcp`, and
+  `trustedWorkspaces` out of those overlays so apply preserves them. Keep T3 Code on the
+  [personal settings Modify script](.chezmoitemplates/modify_personal_settings.py), which adds
+  restrictions to existing arrays. Keep allow lists out of it because removing an entry from the
+  source leaves it in place on existing machines.
 
-### Claude Code and Codex permissions
+### Claude Code, Codex, and Antigravity permissions
 
 Use the sandbox to route consequential actions to review. Keep routine reads, project edits and test
 runs available without extra grants. Before granting access, consider what a script or subprocess
@@ -82,22 +86,26 @@ could do with it without another check.
   `git add` and `git reset` even when the sandbox would allow them. Leave plain `git status` and
   `git diff` unmatched.
 - In [allowed-domains.json](.chezmoitemplates/agents/allowed-domains.json), put routine download
-  hosts in `shared` only if both harnesses can skip host review. Each harness adds its own list.
-  Keep private hosts in the appropriate Secondary source.
+  hosts in `shared` only if every harness can skip host review. Each harness adds its own list. Keep
+  private hosts in the appropriate Secondary source.
 - Claude Code keeps package managers sandboxed and adds GitHub through `claude` because server-side
   auto mode reviews sandboxed commands. If review runs locally, remove GitHub and move package
-  registries from `shared` to `codex` so Claude must request those hosts per command. Reserve
-  `sandbox.excludedCommands` for commands that need signing, SSH or protected credentials.
+  registries from `shared` to `codex` and `antigravity` so Claude must request those hosts per
+  command. Reserve `sandbox.excludedCommands` for commands that need signing, SSH or protected
+  credentials.
 - Codex reviews eligible approval requests. Keep service hosts such as GitHub and Notion unlisted so
   the proxy can request review even for scripts. An explicit network deny blocks access. Use
   [Codex rules](private_dot_codex/rules/AGENTS.md) to prompt for sensitive commands even when their
   hosts are shared, such as package installs and publication. Check MCP permissions separately
   because the shell proxy does not govern connectors.
-- Claude and Codex share [writable tool directories](.chezmoitemplates/agents/writable-paths.json).
-  Keep pnpm lock directories narrow because other tools keep sockets under the same runtime root. In
-  Codex, protect the directories on `shell_environment_policy.set.PATH` under writable tool roots
-  with `read`. This covers directory entries. Tools that shims resolve elsewhere and paths added by
-  `mise exec` can remain writable.
+- Claude, Codex, and Antigravity share
+  [writable tool directories](.chezmoitemplates/agents/writable-paths.json). Keep pnpm lock
+  directories narrow because other tools keep sockets under the same runtime root. In Codex, protect
+  the directories on `shell_environment_policy.set.PATH` under writable tool roots with `read`. In
+  Antigravity, gate those directories with `write_file` `ask` rules for direct agent file edits;
+  sandboxed subprocesses still inherit the writable parent directories. Both protect only the
+  directory entries. Tools that shims resolve elsewhere and paths added by `mise exec` can remain
+  writable.
 - Keep credential read denies in Claude and Antigravity's native settings. Leave them out of the
   Codex baseline because even approved commands cannot read denied paths to authenticate.
 

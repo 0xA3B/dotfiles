@@ -13,5 +13,6 @@
     "releases.hashicorp.com"
   ],
   "claude": ["api.github.com", "github.com"],
-  "codex": ["developers.openai.com", "learn.chatgpt.com", "platform.openai.com"]
+  "codex": ["developers.openai.com", "learn.chatgpt.com", "platform.openai.com"],
+  "antigravity": ["antigravity.google"]
 }
