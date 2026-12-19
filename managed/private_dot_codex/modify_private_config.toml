@@ -76,6 +76,13 @@ def migrate(live: str, managed: str) -> str:
         raise ChezmoiModifyError(msg)
     # Reject a non-table auto_review; the merge writes the reviewer policy into it.
     table_at(document, "auto_review")
+    table_at(document, "shell_environment_policy").pop("experimental_use_profile", None)
+    # If the Homebrew bundle disappears, stop pointing clients at the missing file.
+    env = table_at(document, "shell_environment_policy", "set")
+    managed_env = table_at(managed_document, "shell_environment_policy", "set")
+    for key in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "CURL_CA_BUNDLE"):
+        if key not in managed_env and env.get(key) == "/opt/homebrew/etc/ca-certificates/cert.pem":
+            del env[key]
     paths = table_at(document, "permissions", "current-workspace", "filesystem")
     for path in ("~/.local/share", "~/.local/state"):
         if paths.get(path) == "write":

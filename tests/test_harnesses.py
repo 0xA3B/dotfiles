@@ -218,6 +218,54 @@ def test_codex_enforces_managed_settings_and_keeps_unmanaged_ones(
     assert target.read_text() == text
 
 
+@pytest.mark.parametrize("work", [False, True], ids=["personal", "work"])
+def test_codex_shell_environment(home: Path, *, work: bool) -> None:
+    target = home / ".codex/config.toml"
+    target.parent.mkdir()
+    bundle = Path("/opt/homebrew/etc/ca-certificates/cert.pem")
+    ca_keys = ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "CURL_CA_BUNDLE")
+    homebrew_ca = dict.fromkeys(ca_keys, str(bundle))
+    custom_ca = {"SSL_CERT_FILE": "/custom/cert.pem"} if work else {}
+    previous = custom_ca or homebrew_ca
+    target.write_text(
+        "allow_login_shell = true\n[features]\nshell_snapshot = true\n"
+        '[shell_environment_policy]\ninherit = "all"\nexperimental_use_profile = true\n'
+        '[shell_environment_policy.set]\nPATH = "/old"\nLOCAL_SETTING = "keep"\n'
+        + "".join(f'{key} = "{value}"\n' for key, value in previous.items())
+    )
+    apply(home, work=work)
+    text = target.read_text()
+    config = tomllib.loads(text)
+    assert config["allow_login_shell"] is False
+    assert config["features"]["shell_snapshot"] is False
+    policy = config["shell_environment_policy"]
+    assert policy["inherit"] == "core"
+    assert policy["ignore_default_excludes"] is False
+    assert "experimental_use_profile" not in policy
+    env = policy["set"]
+    assert env["LOCAL_SETTING"] == "keep"
+    assert env["HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS"] == "1"
+    expected_ca = homebrew_ca if bundle.exists() else custom_ca
+    assert {key: env[key] for key in ca_keys if key in env} == expected_ca
+    claude = json.loads((home / ".claude/settings.json").read_text())["env"]
+    for key in ("XDG_RUNTIME_DIR", "MISE_CACHE_DIR", "PNPM_HOME", "NODE_USE_SYSTEM_CA"):
+        assert env[key] == claude[key]
+    local = Path(env["XDG_DATA_HOME"]).parent
+    paths = env["PATH"].split(":")
+    if work:
+        assert paths.pop(0) == str(local / "bin/work")
+    assert paths[:3] == [
+        str(local / "bin"),
+        str(local / "share/mise/shims"),
+        str(local / "share/pnpm/bin"),
+    ]
+    assert "/opt/homebrew/bin" in paths
+    assert "/usr/bin" in paths
+    assert "/old" not in paths
+    apply(home, work=work)
+    assert target.read_text() == text
+
+
 def test_work_source_supplies_codex_settings_without_personal_defaults(home: Path) -> None:
     source = home.parent / "managed-work"
     (source / ".git").mkdir(parents=True)
