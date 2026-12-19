@@ -218,6 +218,13 @@ removes domains that only the live file lists. Claude Code and Codex allow the s
 [shared domains](managed/.chezmoitemplates/agents/allowed-domains.json). Codex adds only the OpenAI
 documentation hosts.
 
+The [Codex shell settings](managed/private_dot_codex/config.toml.d/10-core.toml.tmpl) disable login
+shells and shell snapshots for agent commands. Codex inherits the core environment and sets `PATH`
+explicitly to exclude paths added by interactive mise activation. Run `mise exec -- <command>` to
+put the project's tools and virtual environment first. Core inheritance omits `SSH_AUTH_SOCK` and
+other shell exports. Use SSH's `IdentityAgent` for a specific host and add work-only settings in a
+Secondary source. Launchers can still inject session variables.
+
 The [Modify script](managed/private_dot_codex/modify_private_config.toml) removes broad write grants
 to `~/.local/share` and `~/.local/state` in `current-workspace`. It preserves other profiles,
 including an old `home-workspace` profile if present. That profile grants writes across the home

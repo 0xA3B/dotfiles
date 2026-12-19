@@ -8,9 +8,11 @@ default_permissions = "current-workspace"
 web_search = "cached"
 approvals_reviewer = "auto_review"
 approval_policy = "on-request"
-allow_login_shell = true
+allow_login_shell = false
 
 [features]
+# Snapshot capture sources .zshrc independently of the command's login flag.
+shell_snapshot = false
 network_proxy = true
 prevent_idle_sleep = true
 memories = false
@@ -38,8 +40,40 @@ generate_memories = false
 use_memories = false
 
 [shell_environment_policy]
-inherit = "all"
-experimental_use_profile = true
+inherit = "core"
+ignore_default_excludes = false
+
+# Core still inherits PATH. Keep interactive mise activations out of it so mise exec
+# can put the current project's tools and virtual environment first.
+[shell_environment_policy.set]
+{{- $home := .chezmoi.homeDir }}
+PATH = """\
+{{ if .work_machine }}{{ $home }}/.local/bin/work:{{ end -}}
+{{ $home }}/.local/bin:{{ $home }}/.local/share/mise/shims:{{ $home }}/.local/share/pnpm/bin:\
+/opt/homebrew/opt/coreutils/libexec/gnubin:/opt/homebrew/bin:/opt/homebrew/sbin:\
+/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:{{ $home }}/.local/share/go/bin"""
+HOMEBREW_NO_ANALYTICS = "1"
+HOMEBREW_NO_AUTO_UPDATE = "1"
+HOMEBREW_NO_ENV_HINTS = "1"
+HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS = "1"
+HOMEBREW_PREFIX = "/opt/homebrew"
+MISE_CACHE_DIR = "{{ $home }}/.cache/mise"
+NODE_USE_SYSTEM_CA = "1"
+PNPM_HOME = "{{ $home }}/.local/share/pnpm"
+XDG_CACHE_HOME = "{{ $home }}/.cache"
+XDG_CONFIG_HOME = "{{ $home }}/.config"
+XDG_DATA_HOME = "{{ $home }}/.local/share"
+XDG_RUNTIME_DIR = "{{ $home }}/.local/state/run"
+XDG_STATE_HOME = "{{ $home }}/.local/state"
+GOPATH = "{{ $home }}/.local/share/go"
+GOBIN = "{{ $home }}/.local/share/go/bin"
+{{- $ca := "/opt/homebrew/etc/ca-certificates/cert.pem" }}
+{{- if stat $ca }}
+SSL_CERT_FILE = "{{ $ca }}"
+REQUESTS_CA_BUNDLE = "{{ $ca }}"
+NODE_EXTRA_CA_CERTS = "{{ $ca }}"
+CURL_CA_BUNDLE = "{{ $ca }}"
+{{- end }}
 
 [permissions.current-workspace]
 description = "Allows writes in the current workspace and common cache and local state directories, with network access limited to approved domains."
