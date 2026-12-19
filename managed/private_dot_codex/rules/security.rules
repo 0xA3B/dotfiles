@@ -1,0 +1,35 @@
+# Output flags after account or service names and other option clusters need
+# the shared credential extraction policy because prefixes match whole arguments.
+prefix_rule(
+    pattern = ["security"],
+    decision = "prompt",
+    justification = "Review Keychain access and reject commands that disclose credentials.",
+    match = [
+        "security find-generic-password -s example -w",
+        "security find-generic-password -a example -g",
+        "security -v find-generic-password -w",
+        "security find-internet-password -g",
+    ],
+    not_match = ["opsvc run -- example"],
+)
+
+prefix_rule(
+    pattern = [
+        "security",
+        "find-generic-password",
+        ["-g", "-w", "-ga", "-gs", "-wa", "-ws", "-gw", "-wg"],
+    ],
+    decision = "forbidden",
+    justification = "Do not display Keychain passwords. Let the consuming tool authenticate directly.",
+    match = [
+        "security find-generic-password -w",
+        "security find-generic-password -g -a example",
+        "security find-generic-password -w -s example",
+        "security find-generic-password -wa example",
+        "security find-generic-password -gs example",
+    ],
+    not_match = [
+        "security find-generic-password -s example",
+        "security find-generic-password -s example -w",
+    ],
+)

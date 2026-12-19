@@ -12,6 +12,8 @@ import pytest
 from support import REPO
 
 pytestmark = pytest.mark.usefixtures("require_chezmoi", "codex_stub")
+# Resolve before codex_stub puts the catalog stub on PATH. CI doesn't install the Codex CLI.
+CODEX_CLI = shutil.which("codex")
 BOOTSTRAP = "run_onchange_before_05-skills-checkout.sh"
 SKILLS_FETCH = "https://github.com/0xA3B/skills.git"
 SKILLS_PUSH = "git@github.com:0xA3B/skills.git"
@@ -98,6 +100,7 @@ def test_instructions_follow_the_account_and_harness(home: Path, *, work: bool) 
     assert "0xA3B" not in claude
     assert not (home / ".codex/rules/AGENTS.md").exists()
     assert (home / ".codex/rules/ntn.rules").is_file()
+    assert (home / ".codex/rules/security.rules").is_file()
     personal = home / (".claude-personal" if work else ".claude")
     settings = json.loads((personal / "settings.json").read_text())
     assert "~/.local/share/mise" in settings["sandbox"]["filesystem"]["allowWrite"]
@@ -119,6 +122,40 @@ def test_instructions_follow_the_account_and_harness(home: Path, *, work: bool) 
             target = home / path
             assert json.loads(target.read_text())[key] == "auto"
             assert target.stat().st_mode & 0o077 == 0
+
+
+def test_codex_command_decisions(home: Path) -> None:
+    """Check the final decision across rendered rules, including overlaps and wrappers."""
+    if CODEX_CLI is None:
+        pytest.skip("Codex CLI unavailable")
+    apply(home)
+    codex_home = home / ".codex"
+    check = [CODEX_CLI, "execpolicy", "check", "--resolve-host-executables"]
+    for rule in sorted((codex_home / "rules").glob("*.rules")):
+        check.extend(["--rules", str(rule)])
+    cases = {
+        "git status": None,
+        "git add README.md": "prompt",
+        "/usr/bin/git stage README.md": "prompt",
+        "npm i": "prompt",
+        "npm init vite": "prompt",
+        "mise up": "prompt",
+        "mise exec -- npm install": "prompt",
+        "mise exec -- pnpm approve-builds": "prompt",
+        "mise exec -- uv run -w requests script.py": "prompt",
+        "mise exec -- uv publish": "prompt",
+        "mise exec -- npm run test": None,
+        "security find-generic-password -w": "forbidden",
+        "/usr/bin/security find-generic-password -g -s example": "forbidden",
+        "security find-generic-password -wa example": "forbidden",
+        "security find-generic-password -s example -w": "prompt",
+    }
+    for command, expected in cases.items():
+        output = subprocess.check_output(  # noqa: S603
+            [*check, "--", *command.split()],
+            env={**os.environ, "CODEX_HOME": str(codex_home)},
+        )
+        assert json.loads(output).get("decision") == expected, command
 
 
 def test_claude_retains_local_hooks_but_replaces_permission_and_sandbox_arrays(home: Path) -> None:
