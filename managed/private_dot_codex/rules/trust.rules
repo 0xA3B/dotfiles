@@ -15,14 +15,6 @@ prefix_rule(
 )
 
 prefix_rule(
-    pattern = ["pnpm", "approve-builds"],
-    decision = "prompt",
-    justification = "Review which dependencies may run install scripts.",
-    match = ["pnpm approve-builds", "pnpm approve-builds --global"],
-    not_match = ["pnpm run build"],
-)
-
-prefix_rule(
     pattern = ["sudo"],
     decision = "prompt",
     justification = "Review commands that request elevated privileges.",
