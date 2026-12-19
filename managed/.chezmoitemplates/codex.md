@@ -9,21 +9,23 @@
 - If a project contains `mise.toml` or `mise.local.toml`, run commands that depend on mise-managed
   tools with `mise exec --` in non-interactive shells.
 - If the user asks to run a command outside the sandbox, request escalation on the first attempt.
-- If an unexpected command fails because of sandboxing or blocked network access, retry it once with
-  escalation.
+- For extra filesystem access, use `request_permissions` for the specific paths needed this turn.
+  For network access, let the sandbox proxy request review of unlisted hosts, including GitHub
+  release downloads by mise. Do not request general network access through `request_permissions` for
+  one host.
+- If a scoped grant is unavailable or cannot cover the operation, request escalation for that
+  command.
 - For Git commands that modify repository metadata or the index under `.git/`, request execution
   outside the sandbox.
-- For service CLIs such as `gh`, when commands require network or protected credential access,
-  request escalation on the first attempt. Local help, version, and completion generation do not
-  inherently need it.
-- The sandbox allows `github.com` and `api.github.com` so mise can resolve releases. Requests to
-  those hosts alone do not trigger auto-review. Keep other service APIs such as Notion off the
-  allowlist and request task-scoped approval for access.
+- When a service CLI such as `gh` needs protected credentials, request escalation on the first
+  attempt. Leave local help, version, and completion commands sandboxed.
 - When a command needs `opsvc` (or `op`), request execution outside the sandbox on the first
   attempt.
 - When invoking Claude Code, request escalation on the first attempt and run it non-interactively
   with `claude -p ...`. Claude Code needs read and write access to `~/.claude/`, and nested
   sandboxing is unreliable in this environment.
+- After a sandbox or network failure, check for partial effects before retrying once with the needed
+  permission. If review denies access, report the denial and do not retry with broader permissions.
 
 ## Codex delegation
 

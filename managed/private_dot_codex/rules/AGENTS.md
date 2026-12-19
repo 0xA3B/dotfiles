@@ -5,8 +5,8 @@ These instructions apply to the managed source rules under `managed/private_dot_
 ## Purpose
 
 - These files define Codex execution-policy rules in Starlark using `prefix_rule(...)`.
-- Treat the active sandbox as the default containment boundary. Leave routine commands unmatched
-  when their effects remain inside its filesystem and network limits.
+- Follow the [shared permissions policy](../../AGENTS.md#claude-code-and-codex-permissions). Leave
+  routine commands unmatched when the sandbox already provides the intended access.
 - Use `prompt` when material risk remains inside the active sandbox, `allow` for narrow commands
   that genuinely require sandbox-boundary access without review, and `forbidden` for deterministic
   hard denials. Auto-review handles eligible prompts only when it is configured and the approval
@@ -21,9 +21,11 @@ These instructions apply to the managed source rules under `managed/private_dot_
   risk profile.
 - Use `prompt` for commands that should reach approval review even when the active sandbox or
   network profile could otherwise run them.
-- For package managers, use `prompt` for dependency or toolchain changes, publication, and commands
-  that can fetch and immediately execute new code. Leave routine runners such as `npm run`,
-  `pnpm exec`, `uv run` without added dependencies, and `mise run` unmatched.
+- Prompt for dependency or toolchain changes, publication, and commands that fetch and run new code.
+  In `package-managers.rules`, use `review_package_command` for every prompt rule except mise's own
+  commands. It generates rules and examples for direct calls and `mise exec --`. Leave routine
+  runners such as `npm run`, `pnpm exec`, `uv run` without added dependencies, and `mise run`
+  unmatched.
 - Use `allow` only when every invocation matched by the prefix may run outside the sandbox without
   review. Add narrower overlapping `prompt` or `forbidden` rules for exceptional forms.
 - Use `forbidden` for command prefixes that must never run. Use `prompt` for the broader command
@@ -59,8 +61,8 @@ These instructions apply to the managed source rules under `managed/private_dot_
 ## Testing
 
 - After editing a `.rules` file, run targeted checks with `codex execpolicy check`.
-- Use representative commands that should resolve to `allow`, `prompt`, and `forbidden` where
-  applicable.
+- Use representative commands that should be unmatched or resolve to `allow`, `prompt`, or
+  `forbidden` where applicable.
 - For overlapping decisions, test the overlap explicitly to confirm the final decision is the
   expected stricter result.
 - Example:

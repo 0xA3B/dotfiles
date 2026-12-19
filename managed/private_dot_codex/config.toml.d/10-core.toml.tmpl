@@ -97,21 +97,11 @@ enable_socks5 = false
 enable_socks5_udp = false
 
 [permissions.current-workspace.network.domains]
-# Claude Code's sandbox allows the same shared hosts.
-{{ range includeTemplate "agents/allowed-domains.json" . | fromJson -}}
+# Leave service hosts unlisted so scripts and subprocesses also encounter network review.
+{{- $domains := includeTemplate "agents/allowed-domains.json" . | fromJson }}
+{{ range concat $domains.shared $domains.codex -}}
 {{ . | quote }} = "allow"
-{{ end -}}
-# Allow OpenAI domains to reference official documentation.
-"chatgpt.com" = "allow"
-"api.openai.com" = "allow"
-"developers.openai.com" = "allow"
-"platform.openai.com" = "allow"
-"learn.chatgpt.com" = "allow"
-
-# Keep other service API hosts, such as Notion, unlisted: scripts and subprocesses must encounter
-# network review even when their invocation does not match a CLI prefix rule. mise resolves GitHub
-# releases through api.github.com, so the shared list allows it.
-
+{{ end }}
 [desktop]
 git-commit-instructions = """
 Write only a Conventional Commit message for the supplied git context.

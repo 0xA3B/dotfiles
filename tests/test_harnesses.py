@@ -236,23 +236,44 @@ def test_codex_enforces_managed_settings_and_keeps_unmanaged_ones(
     for path in claude["sandbox"]["filesystem"]["allowWrite"]:
         assert paths[path] == "write"
     assert paths["~/.local/state/mise/trusted-configs"] == "read"
-    domains = profile["network"]["domains"]
-    shared = claude["sandbox"]["network"]["allowedDomains"]
-    assert "api.github.com" in shared
-    openai = [
-        "chatgpt.com",
-        "api.openai.com",
-        "developers.openai.com",
-        "platform.openai.com",
-        "learn.chatgpt.com",
-    ]
-    assert domains == dict.fromkeys([*shared, *openai], "allow")
+    assert config["features"]["network_proxy"] is True
+    assert config["features"]["request_permissions_tool"] is True
     assert (home / ".codex").stat().st_mode & 0o077 == 0
     assert target.stat().st_mode & 0o077 == 0
     assert not (home / ".codex/config.toml.d").exists()
     assert not (home / ".codex/config.default.toml").exists()
     apply(home)
     assert target.read_text() == text
+
+
+@pytest.mark.parametrize("work", [False, True], ids=["personal", "work"])
+def test_sandbox_domains_follow_the_harness(home: Path, *, work: bool) -> None:
+    target = home / ".codex/config.toml"
+    target.parent.mkdir()
+    target.write_text(
+        "[permissions.current-workspace.network.domains]\n"
+        '"github.com" = "allow"\n"api.github.com" = "allow"\n'
+        '"chatgpt.com" = "allow"\n"api.openai.com" = "allow"\n'
+    )
+    apply(home, work=work)
+    config = tomllib.loads(target.read_text())
+    domains = config["permissions"]["current-workspace"]["network"]["domains"]
+    policy = json.loads(
+        (home.parent / "managed/.chezmoitemplates/agents/allowed-domains.json").read_text()
+    )
+    shared = set(policy["shared"])
+    assert {"registry.npmjs.org", "pypi.org", "files.pythonhosted.org"} <= shared
+    assert domains == dict.fromkeys(shared | set(policy["codex"]), "allow")
+    assert {"developers.openai.com", "learn.chatgpt.com", "platform.openai.com"} <= domains.keys()
+    github = {"github.com", "api.github.com"}
+    assert domains.keys().isdisjoint(github | {"chatgpt.com", "api.openai.com", "api.notion.com"})
+    accounts = [".claude", ".claude-personal"] if work else [".claude"]
+    for account in accounts:
+        settings = json.loads((home / account / "settings.json").read_text())
+        allowed = set(settings["sandbox"]["network"]["allowedDomains"])
+        assert allowed == shared | set(policy["claude"])
+        assert github <= allowed
+        assert allowed.isdisjoint(policy["codex"])
 
 
 @pytest.mark.parametrize("work", [False, True], ids=["personal", "work"])

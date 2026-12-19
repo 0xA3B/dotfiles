@@ -1,15 +1,17 @@
-[
-  "api.github.com",
-  "github.com",
-  "registry.npmjs.org",
-  "pypi.org",
-  "files.pythonhosted.org",
-  "release-assets.githubusercontent.com",
-  "objects.githubusercontent.com",
-  "mise-versions.jdx.dev",
-  "nodejs.org",
-  "www.schemastore.org",
-  "json.schemastore.org",
-  "registry.terraform.io",
-  "releases.hashicorp.com"
-]
+{
+  "shared": [
+    "registry.npmjs.org",
+    "pypi.org",
+    "files.pythonhosted.org",
+    "release-assets.githubusercontent.com",
+    "objects.githubusercontent.com",
+    "mise-versions.jdx.dev",
+    "nodejs.org",
+    "www.schemastore.org",
+    "json.schemastore.org",
+    "registry.terraform.io",
+    "releases.hashicorp.com"
+  ],
+  "claude": ["api.github.com", "github.com"],
+  "codex": ["developers.openai.com", "learn.chatgpt.com", "platform.openai.com"]
+}

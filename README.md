@@ -214,9 +214,15 @@ remove it from the overlay and each account's live `settings.json`.
 Codex Managed overlays own every key they set. Each apply reverts a change you make to one of those
 keys in the Codex app, so change the overlay instead. Unrelated keys such as `model` keep their
 local values. The overlays also own the `current-workspace` network domain list, so each apply
-removes domains that only the live file lists. Claude Code and Codex allow the same
-[shared domains](managed/.chezmoitemplates/agents/allowed-domains.json). Codex adds only the OpenAI
-documentation hosts.
+removes domains that only the live file lists.
+
+Claude Code and Codex use the
+[same review criteria](managed/AGENTS.md#claude-code-and-codex-permissions) with different triggers.
+Each combines `shared` with its own list in
+[allowed-domains.json](managed/.chezmoitemplates/agents/allowed-domains.json). Claude Code adds
+GitHub for server-side auto mode. Codex adds documentation hosts and leaves GitHub unlisted so
+scripts and mise downloads can trigger network review. Codex command rules also route package
+changes and Git staging to review.
 
 To retire a Codex or uv setting, move its old key and value from the Managed overlay into a
 `*.remove.toml` or `*.remove.toml.tmpl` file in the same Overlay directory. For uv, use

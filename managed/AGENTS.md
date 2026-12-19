@@ -27,10 +27,6 @@ More specific `AGENTS.md` files retain implementation details for their director
   [Personal services](.chezmoitemplates/agents/personal-services.md) apply only to personal
   accounts. Keep source guidance ignored and allow only the specific user targets in
   [the ignore template](.chezmoiignore.tmpl).
-- Claude and Codex share [writable tool directories](.chezmoitemplates/agents/writable-paths.json).
-  Keep pnpm lock directories narrow because other tools keep sockets under the same runtime root.
-  Keep credential read denies in Claude and Antigravity's native settings. Leave them out of the
-  Codex baseline because even approved commands cannot read denied paths to authenticate.
 - Claude settings come from the `settings.json.d` overlay directories in
   [`private_dot_claude`](private_dot_claude) and
   [`private_dot_claude-personal`](private_dot_claude-personal), whose `.tmpl` overlays render
@@ -52,13 +48,6 @@ More specific `AGENTS.md` files retain implementation details for their director
   groups. Changing or removing a managed `SessionStart` hook leaves its old command in live
   settings. Document the required cleanup in [README.md](../README.md) with that change. Keep
   permission and sandbox arrays authoritative so removing a grant revokes it on apply.
-- The Codex [Modify script](private_dot_codex/modify_private_config.toml) applies the
-  [Overlay directory](private_dot_codex/config.toml.d) and writes `auto_review.policy` from the
-  cached or bundled reviewer policy and the Claude `autoMode` rules of `~/.claude`. Preserve what
-  the user must name when translating Claude's authorization criteria. Change review rules in the
-  Claude settings, and put deterministic decisions in [Codex rules](private_dot_codex/rules). Keep
-  the shared sandbox hosts in
-  [`agents/allowed-domains.json`](.chezmoitemplates/agents/allowed-domains.json).
 - Codex's `ntn` and 1Password rules require review or deny credential disclosure on every machine.
   They grant no access. Keep account selection and vault instructions in
   [personal services](.chezmoitemplates/agents/personal-services.md).
@@ -72,13 +61,45 @@ More specific `AGENTS.md` files retain implementation details for their director
   [personal settings Modify script](.chezmoitemplates/modify_personal_settings.py) adds restrictions
   to existing arrays. Keep allow lists out of it because removing an entry from the source leaves it
   in place on existing machines.
-- Claude and Codex review package-manager commands differently on purpose. Codex routes them to
-  approval through `private_dot_codex/rules/package-managers.rules`. Claude keeps them sandboxed,
-  where server-side auto-mode review covers every sandboxed command. `sandbox.excludedCommands` in
-  `claude/settings/core.jsonc` lists only commands that need what the sandbox withholds: commit
-  signing, SSH remotes, or credentials outside it. The package registries and GitHub hosts in its
-  `allowedDomains` rely on that server-side review; where review runs locally, remove them so the
-  per-command host review fires.
+
+### Claude Code and Codex permissions
+
+Use the sandbox to route consequential actions to review. Keep routine reads, project edits and test
+runs available without extra grants. Before granting access, consider what a script or subprocess
+could do with it without another check.
+
+- Define shared review criteria in `autoMode` in
+  [Claude core settings](.chezmoitemplates/claude/settings/core.jsonc). Put account-specific
+  criteria in the account's Managed overlays. The Codex
+  [Modify script](private_dot_codex/modify_private_config.toml) appends the rules for `~/.claude` to
+  the cached or bundled reviewer policy. When translating Claude's rules, preserve what the user
+  must name for authorization. Enforce unconditional denials in both harnesses' native rules where
+  they can match the action.
+- Keep Claude Code's built-in Git guidance through `$defaults`. Avoid duplicating it in
+  `permissions.allow` or `permissions.deny`. Git entries in `sandbox.excludedCommands` control where
+  commands run. Codex's reviewer also has Git guidance, but it only evaluates actions that reach
+  review. Use [git.rules](private_dot_codex/rules/git.rules) to request review for commands such as
+  `git add` and `git reset` even when the sandbox would allow them. Leave plain `git status` and
+  `git diff` unmatched.
+- In [allowed-domains.json](.chezmoitemplates/agents/allowed-domains.json), put routine download
+  hosts in `shared` only if both harnesses can skip host review. Each harness adds its own list.
+  Keep private hosts in the appropriate Secondary source.
+- Claude Code keeps package managers sandboxed and adds GitHub through `claude` because server-side
+  auto mode reviews sandboxed commands. If review runs locally, remove GitHub and move package
+  registries from `shared` to `codex` so Claude must request those hosts per command. Reserve
+  `sandbox.excludedCommands` for commands that need signing, SSH or protected credentials.
+- Codex reviews eligible approval requests. Keep service hosts such as GitHub and Notion unlisted so
+  the proxy can request review even for scripts. An explicit network deny blocks access. Use
+  [Codex rules](private_dot_codex/rules/AGENTS.md) to prompt for sensitive commands even when their
+  hosts are shared, such as package installs and publication. Check MCP permissions separately
+  because the shell proxy does not govern connectors.
+- Claude and Codex share [writable tool directories](.chezmoitemplates/agents/writable-paths.json).
+  Keep pnpm lock directories narrow because other tools keep sockets under the same runtime root. In
+  Codex, protect the directories on `shell_environment_policy.set.PATH` under writable tool roots
+  with `read`. This covers directory entries. Tools that shims resolve elsewhere and paths added by
+  `mise exec` can remain writable.
+- Keep credential read denies in Claude and Antigravity's native settings. Leave them out of the
+  Codex baseline because even approved commands cannot read denied paths to authenticate.
 
 ## Shell Conventions
 
