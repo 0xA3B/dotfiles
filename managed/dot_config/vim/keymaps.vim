@@ -15,8 +15,8 @@ if !has('nvim-0.11')
   nnoremap <silent> [b :<C-U>execute 'bprevious' v:count1<CR>
   nnoremap <silent> ]b :<C-U>execute 'bnext' v:count1<CR>
 endif
-nmap <C-p> [b
-nmap <C-n> ]b
+nmap <Leader>[ [b
+nmap <Leader>] ]b
 nnoremap <Leader>bb <C-^>
 
 " Clear search highlighting.

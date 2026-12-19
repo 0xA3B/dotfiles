@@ -4,8 +4,6 @@ rex.bind("ctrl+cmd+j", "pane.focus", { direction = "down", wrap = false })
 rex.bind("ctrl+cmd+k", "pane.focus", { direction = "up", wrap = false })
 rex.bind("ctrl+cmd+l", "pane.focus", { direction = "right", wrap = false })
 
-rex.bind("ctrl+cmd+p", "client.tab.previous")
-rex.bind("ctrl+cmd+n", "client.tab.next")
 rex.bind("ctrl+cmd+v", "pane.split.right")
 rex.bind("ctrl+cmd+s", "pane.split.down")
 

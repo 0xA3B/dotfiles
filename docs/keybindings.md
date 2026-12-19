@@ -17,13 +17,13 @@ for separate trials.
 `+` means hold together. A space separates successive keys. A standalone uppercase letter requires
 Shift. Editor sequences start in Normal mode unless marked otherwise.
 
-| Action                              | Editor                            | Rex                         | tmux                            |
-| ----------------------------------- | --------------------------------- | --------------------------- | ------------------------------- |
-| Focus left, down, up, right         | Hold Ctrl, tap `w` then `h j k l` | `Ctrl+Cmd` + `h j k l`      | `Ctrl+Space` then `h j k l`     |
-| Split right / below                 | `Ctrl+W v` / `Ctrl+W s`           | `Ctrl+Cmd+V` / `Ctrl+Cmd+S` | `Ctrl+Space v` / `Ctrl+Space s` |
-| Previous / next file, tab or window | `Ctrl+P` / `Ctrl+N`               | `Ctrl+Cmd+P` / `Ctrl+Cmd+N` | `Ctrl+Space p` / `Ctrl+Space n` |
-| Alternate file / last window        | `Space b b`                       | —                           | `Ctrl+Space b`                  |
-| Pick an open file / window          | `Space Space`                     | —                           | `Ctrl+Space w`                  |
+| Action                              | Editor                            | Rex                           | tmux                            |
+| ----------------------------------- | --------------------------------- | ----------------------------- | ------------------------------- |
+| Focus left, down, up, right         | Hold Ctrl, tap `w` then `h j k l` | `Ctrl+Cmd` + `h j k l`        | `Ctrl+Space` then `h j k l`     |
+| Split right / below                 | `Ctrl+W v` / `Ctrl+W s`           | `Ctrl+Cmd+V` / `Ctrl+Cmd+S`   | `Ctrl+Space v` / `Ctrl+Space s` |
+| Previous / next file, tab or window | `Space [` / `Space ]`             | `Cmd+Shift+[` / `Cmd+Shift+]` | `Ctrl+Space p` / `Ctrl+Space n` |
+| Alternate file / last window        | `Space b b`                       | —                             | `Ctrl+Space b`                  |
+| Pick an open file / window          | `Space Space`                     | —                             | `Ctrl+Space w`                  |
 
 For focus, choose one direction from `h j k l`. Both `Ctrl+W Ctrl+L` and `Ctrl+W l` move right. For
 files, keep `[b` and `]b` for counted jumps such as `3[b`.
@@ -43,7 +43,6 @@ only one prefix. Direct Command shortcuts leave Option available for typing and 
 | Split right / below                  | `Cmd+D` / `Cmd+Shift+D`                        | Rex    |
 | Zoom / restore pane                  | `Cmd+Shift+Enter`                              | Rex    |
 | Previous / next pane in order        | `Cmd+[` / `Cmd+]`                              | Rex    |
-| Previous / next tab                  | `Ctrl+Cmd+P` / `Ctrl+Cmd+N`                    | Trial  |
 | Previous / next tab                  | `Cmd+Shift+[` / `Cmd+Shift+]`                  | Rex    |
 | Back / forward through visited panes | `Cmd+Option+[` / `Cmd+Option+]`                | Rex    |
 | New tab / switch session             | `Cmd+T` / `Cmd+K`                              | Rex    |
@@ -64,14 +63,14 @@ Rex tab
 └─────────────────────────────┴─────────────┘
 ```
 
-`Ctrl+W Ctrl+H` focuses A. `Ctrl+N` changes the file shown there. `Space b b` brings A back.
+`Ctrl+W Ctrl+H` focuses A. `Space ]` changes the file shown there. `Space b b` brings A back.
 `Ctrl+Cmd+L` jumps straight to the shell, skipping the other editor split. Press it again to check
 that focus stays there. `Ctrl+Cmd+H` returns to A. In a tmux window, the same exercise uses
 `Ctrl+Space l` and `Ctrl+Space h` for the outer moves.
 
 ### Configuration
 
-[The Rex configuration](../managed/dot_config/rex/init.lua) adds the eight `Ctrl+Cmd` shortcuts
+[The Rex configuration](../managed/dot_config/rex/init.lua) adds the six `Ctrl+Cmd` shortcuts
 alongside Rex's built-ins. It disables wrapping for the four new focus keys. The built-in
 Option-Command arrows keep their native behavior. The
 [Lua handler](https://www.superlogical.com/rex/docs/customize/keyboard-shortcuts) consumes
@@ -106,7 +105,7 @@ Suppose the file list reads A, B, C. You visit C and return to A.
 
 | Intent         | Keys                | Result                                           |
 | -------------- | ------------------- | ------------------------------------------------ |
-| Next in order  | `Ctrl+N` or `]b`    | B, even if you last visited C                    |
+| Next in order  | `Space ]` or `]b`   | B, even if you last visited C                    |
 | Alternate      | `Space b b`         | C. Press again for A                             |
 | Back / forward | `Ctrl+O` / `Ctrl+I` | An older / newer jump, possibly in the same file |
 | Pick by name   | `Space Space`       | Any open file, even in another group             |
@@ -120,9 +119,9 @@ which hold whole layouts.
 
 Choose the motion according to what you know about the destination.
 
-- **Scan until you recognize a file.** Hold Control and tap `n` or `p`. Reverse direction without
-  lifting Control. These Normal-mode shortcuts replace two ways of moving down and up a line. Keep
-  `j` and `k`, the screen motions `H` and `L`, and all Insert-mode and picker bindings.
+- **Scan until you recognize a file.** Tap Space, then `[` for the previous file or `]` for the
+  next. Repeat Space before each bracket. In VS Code on Mac, you can also hold `Cmd+Shift` and tap
+  the brackets to scan within the active group.
 - **Jump a known distance.** Type `3[b` to go back three buffers or `3]b` to go forward three. Vim
   and Neovim make a single buffer change. Three separate steps leave the intermediate file as the
   alternate.
@@ -217,7 +216,7 @@ The [Ghostty configuration](../managed/dot_config/ghostty/config) leaves `Ctrl+C
 unbound. Those aliases remain an option for a later trial. In
 [T3 Code](https://github.com/pingdotgg/t3code/blob/main/packages/shared/src/keybindings.ts), the
 same split shortcuts control diff and dictation outside a terminal. Keep those focus conditions. In
-VS Code, the mappings for `Ctrl+P`, `Ctrl+N`, `[b`, `]b` and `Ctrl+W` sequences apply in VSCodeVim
+VS Code, the mappings for `Space [`, `Space ]`, `[b`, `]b` and `Ctrl+W` sequences apply in VSCodeVim
 Normal mode. In an integrated terminal, `Ctrl+W` must reach the running program.
 
 ## Shells and AI prompts
@@ -260,8 +259,10 @@ submission.
 
 Trial each group independently. Start with navigation and leave shell and CLI settings in place.
 
-1. **Navigation (active).** [Rex](../managed/dot_config/rex/init.lua) adds the `Ctrl+Cmd` shortcuts
-   and consumes `Cmd+Enter` during the trial.
+1. **Navigation (active).** The [bracket trial](https://github.com/0xA3B/dotfiles/issues/173)
+   replaces Normal-mode `Ctrl+P` and `Ctrl+N` with `Space [` and `Space ]`. Insert-mode completion
+   stays unchanged. [Rex](../managed/dot_config/rex/init.lua) drops `Ctrl+Cmd+P` and `Ctrl+Cmd+N` in
+   favor of its built-in `Cmd+Shift+[` and `Cmd+Shift+]`. It still consumes `Cmd+Enter`.
    [Vim and Neovim](../managed/dot_config/vim/keymaps.vim) share the buffer remaps. Both use native
    split navigation.
    [VSCodeVim](<../managed/private_Library/private_Application Support/private_Code/User/settings.managed.jsonc.tmpl>)
@@ -290,17 +291,17 @@ Trial each group independently. Start with navigation and leave shell and CLI se
 
 ## Trial checks
 
-- Open eight files in one editor. Compare scanning with `Ctrl+P` and `Ctrl+N` to scanning with `[b`
-  and `]b`. Jump back three files with `3[b` and toggle four times with `Space b b`. Check which two
-  files alternate.
+- Open eight files in one editor. Type `Space ] Space ] Space [`. Check that you end up one file
+  ahead. Note any reversed moves or missed Space presses. Jump back three files with `3[b` and
+  toggle four times with `Space b b`. Check which two files alternate.
 - With three editor splits in a row, start at the left edge. Hold Control and tap `w l w l`. Return
   with `2 Ctrl+W h`. Check that the same split has focus as when you started.
 - In tmux, try two quick moves after one prefix, then pause a second and resume with a fresh prefix.
   Check whether tmux captures any letters you intended to type.
-- In Rex, hold `Ctrl+Cmd` and test `v`, `s`, all four directions, each outer edge and `p` / `n`.
-  Compare spatial focus with pane order, tab order and history. With a disposable input, verify
-  `Cmd+Enter` has no effect, plain Enter still reaches the terminal and `Cmd+Shift+Enter` still
-  zooms.
+- In Rex, hold `Ctrl+Cmd` and test `v`, `s`, all four directions and each outer edge. Hold
+  `Cmd+Shift` and tap `]` then `[`. Check that you return to the starting tab and that the editor
+  buffer stays the same. With a disposable input, verify `Cmd+Enter` has no effect, plain Enter
+  still reaches the terminal and `Cmd+Shift+Enter` still zooms.
 - In each editor, repeat the [split walkthrough](#rex-on-mac). Check both outer edges. Change a line
   without saving, switch files and return with `Space b b`. The edit must survive. Jump within one
   file and check that `Ctrl+O` returns to the previous location.
