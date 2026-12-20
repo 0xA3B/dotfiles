@@ -1,9 +1,3 @@
 {{- template "agents/user.md" . }}
-
-## Command execution
-
-- When a repository uses mise, run its tools through `mise exec --` in non-interactive shells.
-- Keep the terminal sandbox enabled. If a tool needs credentials or a signing agent, request
-  approval for that operation.
-
+{{ template "antigravity.md" . }}
 {{ template "agents/personal-services.md" . -}}

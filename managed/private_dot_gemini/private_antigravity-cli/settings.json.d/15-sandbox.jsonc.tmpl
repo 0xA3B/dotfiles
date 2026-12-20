@@ -1,0 +1,22 @@
+{{- /* vim: set filetype=jsonc : */ -}}
+{{- /* Antigravity derives sandbox read-write mounts from write_file(<abs-path>) and outbound
+       network allowlists from read_url(<domain>) inside permissions.allow. */ -}}
+{{- $home := .chezmoi.homeDir -}}
+{{- $paths := includeTemplate "agents/writable-paths.json" . | fromJson -}}
+{{- $domains := includeTemplate "agents/allowed-domains.json" . | fromJson -}}
+{{- $rules := list -}}
+{{- range $paths -}}
+  {{- $abs := . -}}
+  {{- if hasPrefix "~/" . -}}
+    {{- $abs = joinPath $home (trimPrefix "~/" .) -}}
+  {{- end -}}
+  {{- $rules = append $rules (printf "write_file(%s)" $abs) -}}
+{{- end -}}
+{{- range concat $domains.shared $domains.antigravity -}}
+  {{- $rules = append $rules (printf "read_url(%s)" .) -}}
+{{- end -}}
+{
+  "permissions": {
+    "allow": {{ $rules | toJson }}
+  }
+}

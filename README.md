@@ -279,9 +279,11 @@ denies and restrictions from a Secondary source still apply.
 On personal machines T3 Code defaults new threads to Auto. Project and thread overrides still apply.
 [T3's workspace sandbox](https://github.com/pingdotgg/t3code/issues/13987) can replace Codex's
 selected permission profile. Use the standalone CLI when you need that exact profile. T3 reads
-Antigravity's global instructions but uses its own provider settings. The Antigravity CLI's
-permission lists retain local entries, so remove obsolete entries from
-`~/.gemini/antigravity-cli/settings.json` too.
+Antigravity's global instructions but uses its own provider settings. Chezmoi composes Antigravity
+CLI settings from `managed/private_dot_gemini/private_antigravity-cli/settings.json.d/`. Each apply
+replaces the `permissions` arrays, so add lasting entries to an overlay there instead of
+`~/.gemini/antigravity-cli/settings.json`. Apply leaves runtime keys such as `model`, `gcp`, and
+`trustedWorkspaces` alone.
 
 Keep portable skills under `~/.agents/skills/`. On personal machines chezmoi creates
 [`~/.gemini/config/skills.json`](managed/private_dot_gemini/private_config/create_private_skills.json)

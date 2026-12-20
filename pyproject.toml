@@ -154,6 +154,7 @@ all = "error"
 include = [
     "tools",
     "tests",
+    "managed/.chezmoitemplates/modify_antigravity_settings.py",
     "managed/.chezmoitemplates/modify_claude_settings.py",
     "managed/.chezmoitemplates/modify_personal_settings.py",
     "managed/dot_config/uv/modify_uv.toml",

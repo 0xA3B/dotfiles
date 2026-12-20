@@ -1,0 +1,93 @@
+{{- /* vim: set filetype=jsonc : */ -}}
+{{- $home := .chezmoi.homeDir -}}
+// Antigravity CLI settings for personal machines. Leave runtime-managed keys such as model, gcp,
+// and trustedWorkspaces out so CLI updates survive apply.
+{
+  "$schema": "https://antigravity.google/schemas/v1/settings.json",
+  "agentMode": "auto",
+  "enableTerminalSandbox": true,
+  "toolPermission": "proceed-in-sandbox",
+  "altScreenMode": "always",
+  "queuedMessages": "send-immediately",
+  "showFeedbackSurvey": false,
+  "showTips": false,
+  "usageIndicators": ["context", "quota", "reset"],
+  "permissions": {
+    // Precedence is Deny > Ask > Allow. Avoid broad command(gh) or command(opsvc) ask rules, which
+    // would shadow these read-only allow rules. Keep `gh auth status` off this list because prefix
+    // matching would also allow trailing `--show-token` or `-t` flags.
+    "allow": [
+      "command(gh pr list)",
+      "command(gh pr view)",
+      "command(gh pr diff)",
+      "command(gh issue list)",
+      "command(gh issue view)",
+      "command(gh repo view)",
+      "command(gh run list)",
+      "command(gh run view)",
+      "command(gh release list)",
+      "command(gh release view)",
+      "command(opsvc whoami)",
+      "command(opsvc account list)",
+      "command(opsvc account get)"
+    ],
+    "ask": [
+      "command(sudo)",
+      "command(agy)",
+      "command(claude)",
+      "command(codex)",
+      "command(gh auth login)",
+      "command(gh auth logout)",
+      "command(gh auth refresh)",
+      "command(gh auth switch)",
+      "command(npm publish)",
+      "command(pnpm publish)",
+      "command(uv publish)",
+      "command(mise trust)",
+      "command(direnv allow)",
+      "command(pnpm approve-builds)",
+      "command(op)",
+      "command(security)",
+      {{ printf "write_file(%s/.config)" $home | toJson }},
+      // Prompt on direct agent file edits to executables on PATH; sandboxed subprocesses still
+      // inherit the writable parent tool directories from 15-sandbox.jsonc.tmpl.
+      {{ printf "write_file(%s/.local/share/mise/shims)" $home | toJson }},
+      {{ printf "write_file(%s/.local/share/pnpm/bin)" $home | toJson }},
+      {{ printf "write_file(%s/.local/share/go/bin)" $home | toJson }}
+    ],
+    "deny": [
+      "command(agy --dangerously-skip-permissions)",
+      "command(claude --dangerously-skip-permissions)",
+      "command(claude --allow-dangerously-skip-permissions)",
+      "command(claude --permission-mode bypassPermissions)",
+      "command(claude --permission-mode=bypassPermissions)",
+      "command(codex --yolo)",
+      "command(codex --dangerously-bypass-approvals-and-sandbox)",
+      "command(codex --sandbox danger-full-access)",
+      "command(codex -s danger-full-access)",
+      "command(codex exec --yolo)",
+      "command(codex exec --dangerously-bypass-approvals-and-sandbox)",
+      "command(codex exec --sandbox danger-full-access)",
+      "command(codex exec -s danger-full-access)",
+      {{ printf "write_file(%s/.local/state/mise/trusted-configs)" $home | toJson }},
+      "command(gh auth token)",
+      "command(gh auth status --show-token)",
+      "command(gh auth status -t)",
+      "command(gh auth status --active --show-token)",
+      "command(gh auth status --active -t)",
+      "command(gh auth status --hostname github.com --show-token)",
+      "command(gh auth status --hostname github.com -t)",
+      "command(gh auth status --active --hostname github.com --show-token)",
+      "command(gh auth status --active --hostname github.com -t)",
+      "command(ntn auth token)",
+      "command(security find-generic-password -g)",
+      "command(security find-generic-password -w)",
+      {{- range list
+          ".aws/credentials" ".aws/sso" ".aws/cli/cache"
+          ".claude/.credentials.json" ".codex/auth.json" ".gnupg" ".netrc" }}
+      {{ printf "read_file(%s/%s)" $home . | toJson }},
+      {{- end }}
+      {{ printf "read_file(%s/.ssh)" $home | toJson }}
+    ]
+  }
+}
