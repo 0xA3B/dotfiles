@@ -1,0 +1,8 @@
+{{- /* vim: set filetype=jsonc : */ -}}
+{{- $domains := includeTemplate "agents/allowed-domains.json" . | fromJson -}}
+{
+  "sandbox": {
+    "filesystem": { "allowWrite": {{ template "agents/writable-paths.json" . }} },
+    "network": { "allowedDomains": {{ concat $domains.shared $domains.claude | toJson }} }
+  }
+}
