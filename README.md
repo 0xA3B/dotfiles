@@ -117,23 +117,26 @@ source's Git URL. An empty answer configures no work source. To set the URL late
 
 After `chezmoi apply` installs `~/.local/bin/dotfiles`, apply the secondary sources. If a tool on
 the machine must not read work content, follow [Set Up a Work Machine](#set-up-a-work-machine)
-instead of the next command. Otherwise, run:
+instead of the next two commands. Otherwise, run:
 
 ```sh
 ~/.local/bin/dotfiles init
+~/.local/bin/dotfiles apply
 ```
 
 `dotfiles init` reruns `chezmoi init`, which prompts for settings added since the last run. Then it
-clones each configured secondary source that is not checked out yet and applies it. If the apply
-step fails, fix the cause and run `dotfiles apply`. A rerun of `dotfiles init` skips a source that
-is already checked out.
+clones and applies each missing Secondary source. It skips existing checkouts. Run `dotfiles apply`
+after cloning so the Primary source can compose the new overlays into shared targets. If an apply
+fails, fix the cause and rerun `dotfiles apply`.
 
 After setup, use `dotfiles update`, `dotfiles apply`, `dotfiles diff`, and `dotfiles status` to act
-on every source. Plain `chezmoi` acts on this repository only. To run a chezmoi command against one
-secondary source, use `dotfiles <name> <chezmoi arguments>`, such as `dotfiles work diff`. The
-aggregate verbs accept only the flags `-n`, `--dry-run`, `-v`, `--verbose`, and `--force`; to pass
-other arguments, use plain `chezmoi` for this repository or `dotfiles <name>` for a secondary
-source.
+on every source. `dotfiles update` pulls all sources before applying any, so the Primary source
+reads the latest overlays. If a pull fails, fix the error and rerun the update. Plain `chezmoi`
+applies only the Primary source, including overlays it reads from active Secondary sources. To run a
+chezmoi command against one Secondary source, use `dotfiles <name> <chezmoi arguments>`, such as
+`dotfiles work diff`. The aggregate verbs accept only the flags `-n`, `--dry-run`, `-v`,
+`--verbose`, and `--force`; to pass other arguments, use plain `chezmoi` for this repository or
+`dotfiles <name>` for a Secondary source.
 
 ### Set Up a Work Machine
 
@@ -146,7 +149,8 @@ coding agent that uses this repository as its working directory, set up the mach
    `~/.local/share/chezmoi/managed-work/`.
 2. Run `~/.local/bin/dotfiles init` in a shell that the tool does not control. If `chezmoi init`
    prompts for the work source's Git URL, enter it.
-3. Confirm that the tool cannot read a file under `~/.local/share/chezmoi/managed-work/`.
+3. Run `~/.local/bin/dotfiles apply` in the same shell to apply the shared targets.
+4. Confirm that the tool cannot read a file under `~/.local/share/chezmoi/managed-work/`.
 
 ### Work in a Secondary Source
 

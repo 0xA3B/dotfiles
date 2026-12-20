@@ -4,6 +4,7 @@ test_dotfiles.py fakes chezmoi; this test checks the parts the fake assumes, suc
 output of chezmoi source-path and chezmoi data.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -18,6 +19,11 @@ pytestmark = pytest.mark.usefixtures("require_chezmoi")
 
 def git(cwd: Path, *args: str) -> None:
     subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)  # noqa: S603, S607
+
+
+def commit(cwd: Path, message: str) -> None:
+    git(cwd, "add", ".")
+    git(cwd, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", message)
 
 
 @pytest.fixture
@@ -38,8 +44,7 @@ def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     origin.mkdir()
     (origin / "dot_work").write_text("work\n")
     git(origin, "init", "--quiet")
-    git(origin, "add", ".")
-    git(origin, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", "init")
+    commit(origin, "init")
 
     (config / "chezmoi").mkdir(parents=True)
     (config / "chezmoi" / "chezmoi.toml").write_text(
@@ -86,3 +91,41 @@ def test_per_source_flags_outvote_a_source_override(tmp_path: Path) -> None:
     managed = dotfiles("work", f"--source={tmp_path / 'repo' / 'managed'}", "managed")
 
     assert managed.stdout.split() == [".work"], managed.stderr
+
+
+@pytest.fixture
+def secondary_overlay(machine: Path) -> Path:
+    """Two local upstreams with an overlay consumed by the Primary source."""
+    root = machine.parent
+    primary = root / "repo/managed"
+    origin = root / "work-origin"
+    (origin / ".chezmoiignore").write_text(".app/settings.json.d\n.app/settings.json.d/**\n")
+    overlay = origin / "private_dot_app/settings.json.d/20.json"
+    overlay.parent.mkdir(parents=True)
+    overlay.write_text('{"theme":"old"}')
+    commit(origin, "old")
+    git(primary, "clone", "--quiet", str(origin), str(primary.parent / "managed-work"))
+    (primary.parent / "tools").symlink_to(_SCRIPT.parents[3] / "tools")
+    templates = primary / ".chezmoitemplates"
+    templates.mkdir()
+    body = "modify_claude_settings.py"
+    (templates / body).write_text((_SCRIPT.parents[2] / ".chezmoitemplates" / body).read_text())
+    script = primary / "private_dot_app/modify_private_settings.json.tmpl"
+    script.parent.mkdir()
+    script.write_text('{{- template "modify_claude_settings.py" . -}}')
+    base = primary.rename(root / "base")
+    git(base, "init", "--quiet")
+    commit(base, "base")
+    git(root, "clone", "--quiet", str(base), str(primary))
+    return overlay
+
+
+def test_update_applies_fresh_secondary_overlay_in_one_run(
+    machine: Path, secondary_overlay: Path
+) -> None:
+    origin = machine.parent / "work-origin"
+    secondary_overlay.write_text('{"theme":"new"}')
+    commit(origin, "new")
+    result = dotfiles("update", "--force")
+    assert result.returncode == 0, result.stderr
+    assert json.loads((machine / ".app/settings.json").read_text()) == {"theme": "new"}

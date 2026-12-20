@@ -32,10 +32,14 @@ the primary source or dotfiles <source> for a secondary source.
 
 init and update clone each active secondary source that has no checkout; apply,
 diff, and status report it as not cloned. A dry run clones nothing.
+After init clones a source, run dotfiles apply so the Primary source reads its overlays.
+update pulls all sources before applying any, because the Primary source reads
+Secondary source overlays. A failed pull prevents the apply phase.
 
 If the primary source fails during init, update, or apply, no secondary source
-runs, because secondary sources depend on its targets. Otherwise a failing source
-does not stop the others. A run with failures ends with one summary line per failed
+runs in that phase, because secondary sources depend on its targets. A failed
+secondary operation does not stop the others in the same phase.
+A run with failures ends with one summary line per failed
 source, naming the primary source "personal", and exits 1.
 
 dotfiles <source> appends --persistent-state and --source after <args>, so they
@@ -106,21 +110,33 @@ class Source:
         """
         return ["chezmoi", *args, f"--persistent-state={self.state}", f"--source={self.checkout}"]
 
-    def shipped_config_template(self) -> str | None:
-        """Return a config template's name, after printing why the source is refused."""
-        # chezmoi reads the config template from the directory that .chezmoiroot names.
+    def checkout_problem(self) -> str | None:
+        """Reject unsafe source roots and config templates before using this checkout."""
+        if self.checkout.is_symlink():
+            return "symlinked checkout"
         root_file = self.checkout / ".chezmoiroot"
-        root = (
-            self.checkout / root_file.read_text().strip() if root_file.exists() else self.checkout
-        )
-        for name in CONFIG_TEMPLATES:
-            if (root / name).exists():
-                print(
-                    f"dotfiles: {self.name}: refusing {root / name}: a secondary source"
-                    " must not ship a config template, which would replace the shared config",
-                    file=sys.stderr,
-                )
-                return name
+        root = self.checkout.resolve()
+        try:
+            if root_file.exists(follow_symlinks=False):
+                if not root_file.resolve().is_relative_to(root):
+                    return "unsafe .chezmoiroot"
+                relative = Path(root_file.read_text(encoding="utf-8").strip())
+                if relative.is_absolute() or ".." in relative.parts:
+                    return "unsafe source root"
+                root = (root / relative).resolve(strict=True)
+                if not root.is_relative_to(self.checkout.resolve()) or not root.is_dir():
+                    return "unsafe source root"
+        except (OSError, ValueError) as error:
+            return f"cannot resolve source root: {error}"
+        for directory in (self.checkout, root):
+            for name in CONFIG_TEMPLATES:
+                if (directory / name).exists():
+                    print(
+                        f"dotfiles: {self.name}: refusing {directory / name}: a secondary source"
+                        " must not ship a config template, which would replace the shared config",
+                        file=sys.stderr,
+                    )
+                    return f"ships {name}"
         return None
 
 
@@ -160,6 +176,8 @@ def run_secondary(source: Source, verb: str, flags: list[str]) -> str | None:
     """Run one aggregate verb against a secondary source; return why it failed, if it did."""
     if not SOURCE_NAME.fullmatch(source.name):
         return "invalid source name"
+    if source.checkout.is_symlink():
+        return "symlinked checkout"
     if source.is_cloned():
         if verb == "init":
             return None
@@ -174,8 +192,8 @@ def run_secondary(source: Source, verb: str, flags: list[str]) -> str | None:
             return f"clone exit {code}"
     else:
         return "not cloned; run dotfiles init"
-    if (template := source.shipped_config_template()) is not None:
-        return f"ships {template}"
+    if (problem := source.checkout_problem()) is not None:
+        return problem
     # init applies a fresh clone; a dry run never gets here because it clones nothing.
     if code := run(source.chezmoi("apply" if verb == "init" else verb, *flags)):
         # A rerun of init skips the existing checkout, so only apply recovers it.
@@ -187,18 +205,39 @@ def run_secondary(source: Source, verb: str, flags: list[str]) -> str | None:
     return None
 
 
-def aggregate(verb: str, flags: list[str]) -> int:
-    """Run a verb against personal, then each active secondary source."""
+def run_phase(
+    verb: str, flags: list[str], sources: list[Source] | None = None
+) -> tuple[list[str], list[Source]]:
+    """Run one phase in apply order, resolving the registry after init or update."""
     failures = []
     if code := run(["chezmoi", verb, *flags]):
         failures.append(f"personal: {verb} failed (exit {code})")
-    # Read the registry only after personal init or update, which may add entries.
-    if not (failures and verb in STOP_ON_PERSONAL_FAILURE):
+        if verb in STOP_ON_PERSONAL_FAILURE:
+            return failures, []
+    if sources is None:
+        sources = active_sources(repo_root())
+    failures.extend(
+        f"{source.name}: {verb} failed ({reason})"
+        for source in sources
+        if (reason := run_secondary(source, verb, flags)) is not None
+    )
+    return failures, sources
+
+
+def aggregate(verb: str, flags: list[str]) -> int:
+    """Pull every active source before applying an update. Report failures together."""
+    phase_flags = [*flags, "--apply=false"] if verb == "update" else flags
+    failures, sources = run_phase(verb, phase_flags)
+    if verb == "update" and not failures:
+        # The Primary source reads the pulled overlays, so validate them before apply.
+        ready = [source for source in sources if source.is_cloned()]
         failures.extend(
-            f"{source.name}: {verb} failed ({reason})"
-            for source in active_sources(repo_root())
-            if (reason := run_secondary(source, verb, flags)) is not None
+            f"{source.name}: update failed ({problem})"
+            for source in ready
+            if (problem := source.checkout_problem()) is not None
         )
+        if not failures:
+            failures, _ = run_phase("apply", flags, ready)
     for failure in failures:
         print(f"dotfiles: {failure}", file=sys.stderr)
     return 1 if failures else 0
@@ -223,7 +262,8 @@ def passthrough(name: str, args: list[str]) -> int:
     source = Source.at(repo_root(), name)
     if not source.is_cloned():
         return usage_error(f"no checkout at {source.checkout}")
-    if source.shipped_config_template() is not None:
+    if (problem := source.checkout_problem()) is not None:
+        print(f"dotfiles: {name}: {problem}", file=sys.stderr)
         return 1
     return run(source.chezmoi(*args))
 

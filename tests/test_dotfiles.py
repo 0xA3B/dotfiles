@@ -33,6 +33,7 @@ class _FakeTools:
         self.exit_codes: dict[str, int] = {}
         self.clone_files: dict[str, str] = {}
         self.clone_exit = 0
+        self.pulled_files: dict[str, dict[str, str]] = {}
         self.calls: list[list[str]] = []
 
     def __call__(
@@ -56,6 +57,9 @@ class _FakeTools:
         source = Path(sources[-1]).name.removeprefix("managed-") if sources else "personal"
         if source == "personal" and args[1] == "init" and self.data_after_init is not None:
             self.data = self.data_after_init
+        if args[1] == "update":
+            for name, text in self.pulled_files.get(source, {}).items():
+                (self.root / f"managed-{source}" / name).write_text(text)
         return subprocess.CompletedProcess(args, self.exit_codes.get(source, 0))
 
 
@@ -182,9 +186,13 @@ def test_checkout_without_active_entry_is_skipped_with_a_warning(
     assert "dotfiles: skipping managed-work: no active dotfiles_sources entry" in err
 
 
-@pytest.mark.parametrize("verb", ["init", "update", "apply"])
+@pytest.mark.parametrize(
+    ("verb", "flags"),
+    [("init", []), ("update", ["--apply=false"]), ("apply", [])],
+    ids=["init", "update", "apply"],
+)
 def test_mutating_verb_stops_when_personal_fails(
-    tools: _FakeTools, repo: Path, verb: str, capsys: pytest.CaptureFixture[str]
+    tools: _FakeTools, repo: Path, verb: str, flags: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
     # "init, update, apply: if personal fails, stop, run no secondary, exit nonzero".
     checkout(repo, "work")
@@ -192,7 +200,7 @@ def test_mutating_verb_stops_when_personal_fails(
 
     assert dotfiles.main([verb]) == 1
 
-    assert tools.calls == [["chezmoi", verb]]
+    assert tools.calls == [["chezmoi", verb, *flags]]
     assert capsys.readouterr().err.splitlines()[-1] == f"dotfiles: personal: {verb} failed (exit 1)"
 
 
@@ -218,9 +226,9 @@ def test_failing_secondary_does_not_stop_the_others(
     assert dotfiles.main(["update"]) == 1
 
     assert tools.calls == [
-        ["chezmoi", "update"],
-        secondary(repo, config_home, "alpha", "update"),
-        secondary(repo, config_home, "work", "update"),
+        ["chezmoi", "update", "--apply=false"],
+        secondary(repo, config_home, "alpha", "update", "--apply=false"),
+        secondary(repo, config_home, "work", "update", "--apply=false"),
     ]
     assert capsys.readouterr().err.splitlines()[-1] == "dotfiles: alpha: update failed (exit 3)"
 
@@ -342,10 +350,13 @@ def test_update_clones_missing_sources_then_updates_every_source(
     assert dotfiles.main(["update", "-v"]) == 0
 
     assert tools.calls == [
-        ["chezmoi", "update", "-v"],
-        secondary(repo, config_home, "alpha", "update", "-v"),
+        ["chezmoi", "update", "-v", "--apply=false"],
+        secondary(repo, config_home, "alpha", "update", "-v", "--apply=false"),
         ["git", "clone", URL, str(repo / "managed-work")],
-        secondary(repo, config_home, "work", "update", "-v"),
+        secondary(repo, config_home, "work", "update", "-v", "--apply=false"),
+        ["chezmoi", "apply", "-v"],
+        secondary(repo, config_home, "alpha", "apply", "-v"),
+        secondary(repo, config_home, "work", "apply", "-v"),
     ]
 
 
@@ -452,13 +463,23 @@ def test_help_prints_usage(
 
 
 @pytest.mark.parametrize("flag", ["-n", "--dry-run"])
-@pytest.mark.parametrize("verb", ["init", "update"])
-def test_dry_run_skips_cloning(
-    tools: _FakeTools, verb: str, flag: str, capsys: pytest.CaptureFixture[str]
+def test_init_dry_run_skips_cloning(
+    tools: _FakeTools, flag: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert dotfiles.main([verb, flag]) == 0
+    assert dotfiles.main(["init", flag]) == 0
+    assert tools.calls == [["chezmoi", "init", flag]]
+    assert "dotfiles: work: dry run skips cloning managed-work" in capsys.readouterr().err
 
-    assert tools.calls == [["chezmoi", verb, flag]]
+
+@pytest.mark.parametrize("flag", ["-n", "--dry-run"])
+def test_update_dry_run_skips_cloning_and_applying_missing_checkouts(
+    tools: _FakeTools, flag: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert dotfiles.main(["update", flag]) == 0
+    assert tools.calls == [
+        ["chezmoi", "update", flag, "--apply=false"],
+        ["chezmoi", "apply", flag],
+    ]
     assert "dotfiles: work: dry run skips cloning managed-work" in capsys.readouterr().err
 
 
@@ -555,3 +576,52 @@ def test_config_template_under_chezmoiroot_is_refused(
 
     assert tools.calls == []
     assert "managed-work/home/.chezmoi.toml.tmpl" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [(".chezmoiroot", "../managed"), (".chezmoiroot", "/"), (".chezmoi.toml.tmpl", "")],
+    ids=["traversal", "absolute", "config-template"],
+)
+def test_update_checks_newly_pulled_source_before_any_apply(
+    tools: _FakeTools, repo: Path, name: str, value: str
+) -> None:
+    checkout(repo, "work")
+    tools.pulled_files["work"] = {name: value}
+    assert dotfiles.main(["update"]) == 1
+    assert [command[1] for command in tools.calls] == ["update", "update"]
+
+
+def test_update_refuses_symlinked_checkout_before_pull(tools: _FakeTools, repo: Path) -> None:
+    (repo / "managed-work").symlink_to(checkout(repo, "other"))
+    assert dotfiles.main(["update"]) == 1
+    assert tools.calls == [["chezmoi", "update", "--apply=false"]]
+
+
+@pytest.mark.parametrize(
+    ("kind", "reason"),
+    [
+        ("outside", "unsafe source root"),
+        ("linked-marker", "unsafe .chezmoiroot"),
+        ("missing", "cannot resolve source root"),
+        ("top-level-template", "ships .chezmoi.toml.tmpl"),
+    ],
+)
+def test_update_refuses_an_unsafe_checkout_before_pull(
+    tools: _FakeTools, repo: Path, kind: str, reason: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    work = checkout(repo, "work")
+    marker = work / ".chezmoiroot"
+    if kind == "linked-marker":
+        (repo / "external").write_text(".")
+        marker.symlink_to(repo / "external")
+    else:
+        marker.write_text("home")
+        if kind == "outside":
+            (work / "home").symlink_to(repo / "managed")
+        elif kind == "top-level-template":
+            (work / "home").mkdir()
+            (work / ".chezmoi.toml.tmpl").write_text("")
+    assert dotfiles.main(["update"]) == 1
+    assert tools.calls == [["chezmoi", "update", "--apply=false"]]
+    assert f"work: update failed ({reason}" in capsys.readouterr().err
