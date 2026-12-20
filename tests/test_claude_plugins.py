@@ -128,7 +128,8 @@ def test_installs_only_enabled_plugins_for_the_personal_account(
 def test_renders_the_managed_settings_without_a_live_claude_account(
     home: Path, claude: Path
 ) -> None:
-    shutil.copytree(REPO / "managed" / SETTINGS, home / "source" / SETTINGS, dirs_exist_ok=True)
+    templates = ".chezmoitemplates"
+    shutil.copytree(REPO / "managed" / templates, home / "source" / templates, dirs_exist_ok=True)
     result = chezmoi(home)
     assert result.returncode == 0, result.stderr
     assert "plugin install " in claude.read_text()

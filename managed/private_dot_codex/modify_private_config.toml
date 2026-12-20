@@ -19,21 +19,18 @@ from typing import cast
 import tomlkit
 from tomlkit.exceptions import TOMLKitError
 
+source = os.environ.get("CHEZMOI_SOURCE_DIR", "")
+if not source:
+    sys.exit("modify script: CHEZMOI_SOURCE_DIR is not set")
+sys.path.insert(0, str(Path(source).parent / "tools"))
 
-def add_helper_path() -> None:
-    """Add the repo helper library to sys.path."""
-    source = os.environ.get("CHEZMOI_SOURCE_DIR", "")
-    if not source:
-        sys.exit("modify_private_config.toml: CHEZMOI_SOURCE_DIR is not set")
-    sys.path.insert(0, str(Path(source).parent / "tools"))
-
-
-add_helper_path()
-
+from chezmoi_modify.diagnostics import MergeResult
 from chezmoi_modify.exceptions import ChezmoiModifyError
 from chezmoi_modify.jsonc import compose_jsonc_overlays
+from chezmoi_modify.policy import MergePolicy
+from chezmoi_modify.runtime import run_modify
 from chezmoi_modify.source import read_overlay_directory
-from chezmoi_modify.toml import coalesce_toml_tables, compose_toml_directory, merge_toml_overlay
+from chezmoi_modify.toml import coalesce_toml_tables, compose_toml_overlays, merge_toml_overlay
 
 # Codex and the work or personal Claude account in ~/.claude serve the same account, so the
 # Claude auto-mode rules are the canonical review rules for both.
@@ -48,7 +45,7 @@ POLICY_SECTIONS = (
 )
 CLAUDE_AUTHORIZATION = re.compile(r" \[named\+specifics\s*—\s*\*\*must name:\*\*\s*([^\]]+)\]")
 # Tables the overlays own outright, like Claude's managed arrays: live-only entries are removed.
-AUTHORITATIVE_TABLES = (("permissions", "current-workspace", "network", "domains"),)
+POLICY = MergePolicy(paths={("permissions", "current-workspace", "network", "domains"): "exact"})
 
 
 def table_at(
@@ -65,16 +62,15 @@ def table_at(
 
 
 def migrate(live: str, managed: str) -> str:
-    """Reject legacy sandbox settings and clear live entries that merging would leave behind."""
+    """Reject legacy and malformed settings and drop obsolete keys."""
     document = tomlkit.parse(live)
     managed_document = tomlkit.parse(managed)
-    for *parents, name in AUTHORITATIVE_TABLES:
-        if name in table_at(managed_document, *parents):
-            table_at(document, *parents).pop(name, None)
     if "sandbox_mode" in document or "sandbox_workspace_write" in document:
         msg = "Migrate sandbox_mode and sandbox_workspace_write before using profiles."
         raise ChezmoiModifyError(msg)
     # Reject malformed tables before merging policy, environment, or permission settings.
+    table_at(document, "permissions", "current-workspace", "network")
+    table_at(managed_document, "permissions", "current-workspace", "network")
     table_at(document, "auto_review")
     table_at(document, "shell_environment_policy", "set")
     table_at(managed_document, "shell_environment_policy", "set")
@@ -127,7 +123,7 @@ def builtin_policy() -> str | None:
 
 def account_rules() -> str:
     """Render the account's Claude auto-mode rules as reviewer policy sections."""
-    settings = json.loads(compose_jsonc_overlays(read_overlay_directory(CLAUDE_SETTINGS)))
+    settings = json.loads(compose_jsonc_overlays(read_overlay_directory(CLAUDE_SETTINGS).managed))
     auto_mode = settings.get("autoMode", {})
     sections = []
     for key, title in POLICY_SECTIONS:
@@ -172,23 +168,19 @@ def with_reviewer_policy(managed: str, policy: str | None) -> str:
     return tomlkit.dumps(document)
 
 
-def main() -> None:
+def merge(live: str, script: str) -> MergeResult:
     """Compose account settings in source order as in docs/adr/0002."""
-    script = os.environ.get("CHEZMOI_SOURCE_FILE", "")
-    if not script:
-        sys.exit("modify_private_config.toml: CHEZMOI_SOURCE_FILE is not set")
-    managed, removals = compose_toml_directory(read_overlay_directory(script))
-    managed = with_reviewer_policy(managed, reviewer_policy())
-    # Codex appends entries for new plugins and projects at the end of the file.
-    live = coalesce_toml_tables(sys.stdin.read(), set(tomlkit.parse(managed))).text
-    result = merge_toml_overlay(migrate(live, managed), managed, removals=removals)
-    for diagnostic in result.diagnostics:
-        print(f"{diagnostic.severity}: {diagnostic.message}", file=sys.stderr)
-    sys.stdout.write(result.text)
+    overlays = read_overlay_directory(script)
+    try:
+        managed = with_reviewer_policy(compose_toml_overlays(overlays.managed), reviewer_policy())
+        # Codex appends entries for new plugins and projects at the end of the file.
+        grouped = coalesce_toml_tables(live, set(tomlkit.parse(managed))).text
+        return merge_toml_overlay(
+            migrate(grouped, managed), managed, removals=overlays.removals, policy=POLICY
+        )
+    except TOMLKitError as error:
+        raise ChezmoiModifyError(str(error)) from error
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (ChezmoiModifyError, TOMLKitError) as error:
-        sys.exit(f"modify_private_config.toml: {error}")
+    run_modify(merge)

@@ -6,26 +6,28 @@ JSON, while semantic no-ops preserve the original live text.
 
 import json
 from copy import deepcopy
-from typing import Any
+from typing import Any, cast
 lazy from collections.abc import Sequence
 
 from chezmoi_modify.diagnostics import MergeResult
 from chezmoi_modify.exceptions import ChezmoiModifyError
+from chezmoi_modify.policy import DEFAULT_POLICY, MergePolicy
 
 
 def merge_jsonc_overlay(
     live: str,
     managed: str,
     *,
-    merge_array_paths: Sequence[tuple[str, ...]] = (),
+    policy: MergePolicy = DEFAULT_POLICY,
+    removals: Sequence[tuple[str, str]] = (),
     unordered_string_arrays: bool = False,
     ensure_ascii: bool = True,
 ) -> MergeResult:
     """Apply an authoritative JSONC object overlay to live JSONC text.
 
-    Arrays replace live values except at exact key paths in ``merge_array_paths``.
-    There, keep the live order and append only missing managed entries. Removing an
-    entry from the overlay leaves it in the live array.
+    Removal overlays select nested keys and match arrays as a whole. A managed
+    setting always wins. Merged arrays retain live entries in order and append
+    missing managed entries. Exact objects and arrays replace the live subtree.
 
     With ``unordered_string_arrays``, a managed array of strings that holds the same
     entries as the live array keeps the live order, so a different order alone never
@@ -35,17 +37,17 @@ def merge_jsonc_overlay(
     """
     live_doc = _parse_jsonc_object(live, "live", default_empty=True)
     managed_doc = _parse_jsonc_object(managed, "managed", default_empty=True)
-    if not managed_doc:
-        return MergeResult(text=_dump_json(live_doc, ensure_ascii=ensure_ascii), diagnostics=())
 
     original_doc = deepcopy(live_doc)
+    for label, text in removals:
+        _remove_matches(live_doc, _parse_jsonc_object(text, label, default_empty=True), managed_doc)
     _merge_object(
         live_doc,
         managed_doc,
-        merge_array_paths=merge_array_paths,
+        policy=policy,
         unordered_string_arrays=unordered_string_arrays,
     )
-    if live_doc == original_doc:
+    if _same_value(live_doc, original_doc):
         return MergeResult(text=live, diagnostics=())
     return MergeResult(text=_dump_json(live_doc, ensure_ascii=ensure_ascii), diagnostics=())
 
@@ -58,20 +60,30 @@ def compose_jsonc_overlays(overlays: Sequence[tuple[str, str]]) -> str:
     overlay that does not parse raises an error that names its label.
     """
     composed: dict[str, Any] = {}
+    policy = MergePolicy(arrays="merge")
     for label, text in overlays:
-        _compose_object(composed, _parse_jsonc_object(text, label, default_empty=True))
+        _merge_object(
+            composed,
+            _parse_jsonc_object(text, label, default_empty=True),
+            policy=policy,
+            unordered_string_arrays=False,
+        )
     return json.dumps(composed)
 
 
-def _compose_object(base: dict[str, Any], overlay: dict[str, Any]) -> None:
-    for key, value in overlay.items():
-        current = base.get(key)
-        if isinstance(current, dict) and isinstance(value, dict):
-            _compose_object(current, value)
-        elif isinstance(current, list) and isinstance(value, list):
-            current.extend(item for item in deepcopy(value) if item not in current)
-        else:
-            base[key] = deepcopy(value)
+def _remove_matches(live: dict[str, Any], rule: dict[str, Any], managed: dict[str, Any]) -> None:
+    for key, retired in rule.items():
+        if key not in live:
+            continue
+        current = live[key]
+        if isinstance(retired, dict):
+            if isinstance(current, dict) and current:
+                owned = managed.get(key)
+                _remove_matches(current, retired, owned if isinstance(owned, dict) else {})
+                if not current and key not in managed:
+                    del live[key]
+        elif key not in managed and _same_value(current, retired):
+            del live[key]
 
 
 def _parse_jsonc_object(text: str, label: str, *, default_empty: bool) -> dict[str, Any]:
@@ -93,31 +105,55 @@ def _merge_object(
     live: dict[str, Any],
     managed: dict[str, Any],
     *,
-    merge_array_paths: Sequence[tuple[str, ...]],
+    policy: MergePolicy,
     unordered_string_arrays: bool,
     path: tuple[str, ...] = (),
 ) -> None:
     for key, managed_value in managed.items():
         live_value = live.get(key)
+        operation = policy.paths.get((*path, key))
+        if operation == "exact":
+            live[key] = deepcopy(managed_value)
+            continue
         if isinstance(live_value, dict) and isinstance(managed_value, dict):
             _merge_object(
                 live_value,
                 managed_value,
-                merge_array_paths=merge_array_paths,
+                policy=policy,
                 unordered_string_arrays=unordered_string_arrays,
                 path=(*path, key),
             )
             continue
         if (
-            (*path, key) in merge_array_paths
+            (operation or policy.arrays) == "merge"
             and isinstance(live_value, list)
             and isinstance(managed_value, list)
         ):
-            live_value.extend(item for item in managed_value if item not in live_value)
+            _append_missing(live_value, managed_value)
             continue
         if unordered_string_arrays and _same_string_set(live_value, managed_value):
             continue
         live[key] = deepcopy(managed_value)
+
+
+def _same_value(left: object, right: object) -> bool:
+    """Compare JSON values recursively without treating booleans as numbers."""
+    if isinstance(left, dict) and isinstance(right, dict):
+        other = cast(dict[object, object], right)
+        return left.keys() == other.keys() and all(
+            _same_value(v, other[k]) for k, v in left.items()
+        )
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(
+            _same_value(a, b) for a, b in zip(left, right, strict=True)
+        )
+    return isinstance(left, bool) == isinstance(right, bool) and left == right
+
+
+def _append_missing(base: list[Any], entries: list[Any]) -> None:
+    for item in entries:
+        if not any(_same_value(item, current) for current in base):
+            base.append(deepcopy(item))
 
 
 def _same_string_set(live_value: object, managed_value: object) -> bool:

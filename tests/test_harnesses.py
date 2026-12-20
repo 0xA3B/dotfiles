@@ -374,9 +374,25 @@ def test_codex_shell_environment(home: Path, *, work: bool) -> None:
     expected_ca = homebrew_ca if bundle.exists() else custom_ca
     assert {key: env[key] for key in ca_keys if key in env} == expected_ca
     claude = json.loads((home / ".claude/settings.json").read_text())["env"]
-    for key in ("XDG_RUNTIME_DIR", "MISE_CACHE_DIR", "PNPM_HOME", "NODE_USE_SYSTEM_CA"):
+    for key in (
+        "HOMEBREW_NO_ANALYTICS",
+        "HOMEBREW_NO_AUTO_UPDATE",
+        "HOMEBREW_NO_ENV_HINTS",
+        "HOMEBREW_PREFIX",
+        "MISE_CACHE_DIR",
+        "NODE_USE_SYSTEM_CA",
+        "PNPM_HOME",
+        "XDG_CACHE_HOME",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_RUNTIME_DIR",
+        "XDG_STATE_HOME",
+    ):
         assert env[key] == claude[key]
     local = Path(env["XDG_DATA_HOME"]).parent
+    assert env["XDG_STATE_HOME"] == str(local / "state")
+    assert env["MISE_CACHE_DIR"] == str(local.parent / ".cache/mise")
+    assert env["NODE_USE_SYSTEM_CA"] == "1"
     paths = env["PATH"].split(":")
     filesystem = config["permissions"]["current-workspace"]["filesystem"]
     writable = [Path(key) for key, access in filesystem.items() if access == "write"]
@@ -743,6 +759,10 @@ def test_work_skips_personal_harnesses(home: Path) -> None:
         ("[sandbox_workspace_write]\nnetwork_access = false", "sandbox_workspace_write"),
         ('auto_review = "oops"', "auto_review"),
         ('permissions = "oops"', "permissions"),
+        (
+            "[permissions.current-workspace]\nnetwork = false",
+            "permissions.current-workspace.network",
+        ),
         ("[permissions]\ncurrent-workspace = false", "permissions.current-workspace"),
         (
             "[permissions.current-workspace]\nfilesystem = []",
@@ -954,3 +974,29 @@ def test_codex_keeps_interleaved_plugin_and_permission_settings(home: Path) -> N
     assert profile["filesystem"]["~/.netrc"] == "deny"
     apply(home)
     assert target.read_text() == text
+
+
+def test_codex_rejects_a_malformed_managed_network(
+    home: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    overlay = home.parent / "managed/private_dot_codex/config.toml.d/90-network.toml"
+    overlay.write_text("[permissions.current-workspace]\nnetwork = false\n")
+    with pytest.raises(subprocess.CalledProcessError):
+        apply(home)
+    assert "permissions.current-workspace.network" in capfd.readouterr().err
+    assert not (home / ".codex/config.toml").exists()
+
+
+def test_t3_merges_arrays_and_retires_matching_settings(home: Path) -> None:
+    source = home.parent / "managed/private_dot_t3/private_userdata"
+    (source / "settings.managed.json.tmpl").write_text('{"deny":["new"]}')
+    (source / "settings.remove.json.tmpl").write_text('{"old":{{ .work_machine | toJson }}}')
+    target = home / ".t3/userdata/settings.json"
+    target.parent.mkdir(parents=True)
+    target.write_text('{"old":false,"deny":["→"]}')
+    for _ in range(2):
+        apply(home)
+        text = target.read_text()
+        assert json.loads(text) == {"deny": ["→", "new"]}
+        assert "→" in text
+        assert not target.with_name("settings.remove.json").exists()

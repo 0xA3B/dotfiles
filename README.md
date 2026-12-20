@@ -117,23 +117,26 @@ source's Git URL. An empty answer configures no work source. To set the URL late
 
 After `chezmoi apply` installs `~/.local/bin/dotfiles`, apply the secondary sources. If a tool on
 the machine must not read work content, follow [Set Up a Work Machine](#set-up-a-work-machine)
-instead of the next command. Otherwise, run:
+instead of the next two commands. Otherwise, run:
 
 ```sh
 ~/.local/bin/dotfiles init
+~/.local/bin/dotfiles apply
 ```
 
 `dotfiles init` reruns `chezmoi init`, which prompts for settings added since the last run. Then it
-clones each configured secondary source that is not checked out yet and applies it. If the apply
-step fails, fix the cause and run `dotfiles apply`. A rerun of `dotfiles init` skips a source that
-is already checked out.
+clones and applies each missing Secondary source. It skips existing checkouts. Run `dotfiles apply`
+after cloning so the Primary source can compose the new overlays into shared targets. If an apply
+fails, fix the cause and rerun `dotfiles apply`.
 
 After setup, use `dotfiles update`, `dotfiles apply`, `dotfiles diff`, and `dotfiles status` to act
-on every source. Plain `chezmoi` acts on this repository only. To run a chezmoi command against one
-secondary source, use `dotfiles <name> <chezmoi arguments>`, such as `dotfiles work diff`. The
-aggregate verbs accept only the flags `-n`, `--dry-run`, `-v`, `--verbose`, and `--force`; to pass
-other arguments, use plain `chezmoi` for this repository or `dotfiles <name>` for a secondary
-source.
+on every source. `dotfiles update` pulls all sources before applying any, so the Primary source
+reads the latest overlays. If a pull fails, fix the error and rerun the update. Plain `chezmoi`
+applies only the Primary source, including overlays it reads from active Secondary sources. To run a
+chezmoi command against one Secondary source, use `dotfiles <name> <chezmoi arguments>`, such as
+`dotfiles work diff`. The aggregate verbs accept only the flags `-n`, `--dry-run`, `-v`,
+`--verbose`, and `--force`; to pass other arguments, use plain `chezmoi` for this repository or
+`dotfiles <name>` for a Secondary source.
 
 ### Set Up a Work Machine
 
@@ -146,7 +149,8 @@ coding agent that uses this repository as its working directory, set up the mach
    `~/.local/share/chezmoi/managed-work/`.
 2. Run `~/.local/bin/dotfiles init` in a shell that the tool does not control. If `chezmoi init`
    prompts for the work source's Git URL, enter it.
-3. Confirm that the tool cannot read a file under `~/.local/share/chezmoi/managed-work/`.
+3. Run `~/.local/bin/dotfiles apply` in the same shell to apply the shared targets.
+4. Confirm that the tool cannot read a file under `~/.local/share/chezmoi/managed-work/`.
 
 ### Work in a Secondary Source
 
@@ -166,6 +170,45 @@ check only that checkout. The `:::` separates the two mise tasks.
 ```sh
 mise run format:check ::: lint
 ```
+
+## Modify Scripts and Overlays
+
+Modify scripts compose Managed overlays before applying them to live settings. By default, objects
+and standard TOML tables merge recursively, and arrays replace live arrays. To override these
+defaults, set a path in the Modify script's [merge policy](tools/chezmoi_modify/policy.py). Use
+tuples of literal keys, such as `("hooks", "SessionStart")`. Choose `"merge"` to keep local keys or
+append missing array entries. Choose `"exact"` to replace a whole object, table or array. Both apply
+only when the composed overlay sets the path. An empty exact container clears all its entries. TOML
+inline tables replace by default. The uv Modify script matches index entries by URL.
+
+You can append `.tmpl` to any Removal overlay filename below. A template renders in its own source.
+
+To retire a JSON or JSONC setting in an Overlay directory, put the old key and value in a
+`*.remove.json` or `*.remove.jsonc` file there. Use nested objects to select individual keys. Arrays
+must match in full, including order. Check the live order before retiring a string array in Claude
+or Antigravity, since both can preserve a different order on each machine. For example, to retire
+`{"ui":{"theme":"dark"}}`, put that object in a Removal overlay. A local `"light"` theme and other
+UI settings survive.
+
+For a single Managed overlay, replace `.managed` in its name with `.remove`. Use
+`settings.remove.jsonc` for Zed and VS Code, `settings.remove.json` for T3 Code, and
+`dot_npmrc.remove` for npm. Each npm rule matches the key and the literal text after the first `=`.
+
+To retire a Codex or uv setting, move its old key and value from the Managed overlay into a
+`*.remove.toml` or `*.remove.toml.tmpl` file in the same Overlay directory. For uv, use
+[`managed/dot_config/uv/uv.toml.d/`](managed/dot_config/uv/uv.toml.d/). The
+[Codex Removal overlay](managed/private_dot_codex/config.toml.d/00-core.remove.toml) removes
+`model_reasoning_summary = "auto"` but preserves `"concise"`. Each apply checks the rule again until
+you delete it. To stop managing a key and leave its current value alone, omit the removal.
+
+Use standard TOML tables or dotted keys to select nested settings. The Modify script removes tables
+that become empty and keeps tables that were already empty. Arrays and inline tables in a Removal
+overlay must match in full. If removing a nested key would make the remaining inline table match
+another rule on the next apply, the script stops without writing. Choose either the whole table or
+its individual keys for removal.
+
+A removal never overrides a Managed overlay from any active source. File order only affects how
+Managed overlays compose.
 
 ## Coding Agents
 
@@ -205,6 +248,8 @@ Before the first apply on an existing machine, prepare the following settings.
 5. If you use a Secondary source, run `dotfiles apply`. Otherwise run `chezmoi apply`. Restart open
    coding agent sessions.
 
+See [Modify Scripts and Overlays](#modify-scripts-and-overlays) to retire a setting.
+
 Each apply restores the settings Claude's overlays specify, including permission and sandbox arrays.
 This removes local-only grants. For `hooks.SessionStart`, the
 [Modify script](managed/.chezmoitemplates/modify_claude_settings.py) keeps local groups, including
@@ -222,22 +267,6 @@ with different triggers. Each combines `shared` with its own list in
 GitHub for server-side auto mode. Codex adds documentation hosts and leaves GitHub unlisted so
 scripts and mise downloads can trigger network review. Codex command rules also route package
 changes and Git staging to review.
-
-To retire a Codex or uv setting, move its old key and value from the Managed overlay into a
-`*.remove.toml` or `*.remove.toml.tmpl` file in the same Overlay directory. For uv, use
-[`managed/dot_config/uv/uv.toml.d/`](managed/dot_config/uv/uv.toml.d/). The
-[Codex Removal overlay](managed/private_dot_codex/config.toml.d/00-core.remove.toml) removes
-`model_reasoning_summary = "auto"` but preserves `"concise"`. Each apply checks the rule again until
-you delete it. To stop managing a key and leave its current value alone, omit the removal.
-
-Use standard TOML tables or dotted keys to select nested settings. The Modify script removes tables
-that become empty and keeps tables that were already empty. Arrays and inline tables in a Removal
-overlay must match in full. If removing a nested key would make the remaining inline table match
-another rule on the next apply, the script stops without writing. Choose either the whole table or
-its individual keys for removal.
-
-A removal never overrides a Managed overlay from any active source. File order only affects how
-Managed overlays compose.
 
 The [Codex shell settings](managed/private_dot_codex/config.toml.d/10-core.toml.tmpl) disable login
 shells and shell snapshots for agent commands. Codex inherits the core environment and sets `PATH`
@@ -355,7 +384,8 @@ launchctl bootout "gui/$(id -u)/io.github.0xa3b.update-all"
 `chezmoi apply` merges the [Managed overlay](managed/dot_config/zed/settings.managed.jsonc.tmpl)
 into `~/.config/zed/settings.json` and replaces `~/.config/zed/keymap.json` with the
 [shared shortcuts for Zed](managed/dot_config/zed/private_keymap.json). Keep local preferences
-outside the keys in the overlay. Edit the keymap in the source directory.
+outside the keys in the overlay. Edit the keymap in the source directory. To retire a setting, see
+[Modify Scripts and Overlays](#modify-scripts-and-overlays).
 
 Zed installs missing extensions from the list at startup. To update one, open **Extensions**, choose
 **Install Another Version** from its menu and select a release at least 72 hours old. Zed

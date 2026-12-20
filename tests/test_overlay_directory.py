@@ -60,7 +60,7 @@ def test_reads_primary_overlays_by_name_then_each_active_secondary_source(repo: 
     old = add_checkout(repo, "old")
     write(old / OVERLAY_DIRECTORY / "50-old.jsonc", '{"old": true}\n')
 
-    assert read_overlay_directory(MODIFY_SCRIPT) == [
+    assert read_overlay_directory(MODIFY_SCRIPT).managed == [
         (f"personal:{OVERLAY_DIRECTORY}/10-first.jsonc.tmpl", '{"flavor": "dark"}\n'),
         (f"personal:{OVERLAY_DIRECTORY}/20-later.jsonc", '{"b": 2}\n'),
         (f"work:{OVERLAY_DIRECTORY}/50-work.jsonc.tmpl", '{"team": "sre"}'),
@@ -71,7 +71,7 @@ def test_names_the_overlay_directory_after_a_dot_file_target(repo: Path) -> None
     write(add_checkout(repo, "work") / "dot_apprc.d/.keep", "")
     write(repo / "managed/dot_apprc.d/10-core.jsonc", "{}\n")
 
-    assert read_overlay_directory("modify_private_dot_apprc") == [
+    assert read_overlay_directory("modify_private_dot_apprc").managed == [
         ("personal:dot_apprc.d/10-core.jsonc", "{}\n"),
     ]
 
@@ -84,7 +84,7 @@ def test_reads_only_the_primary_source_when_no_secondary_source_is_configured(
     monkeypatch.setenv("CHEZMOI_CONFIG_FILE", str(write(tmp_path / "personal.toml", "[data]\n")))
     write(repo / "managed" / OVERLAY_DIRECTORY / "10-core.jsonc", "{}\n")
 
-    assert read_overlay_directory(MODIFY_SCRIPT) == [
+    assert read_overlay_directory(MODIFY_SCRIPT).managed == [
         (f"personal:{OVERLAY_DIRECTORY}/10-core.jsonc", "{}\n"),
     ]
 
@@ -103,7 +103,7 @@ def test_reads_active_secondary_sources_alphabetically(
     for name in ("work", "alpha"):
         write(add_checkout(repo, name) / OVERLAY_DIRECTORY / f"50-{name}.jsonc", "{}\n")
 
-    assert [label for label, _ in read_overlay_directory(MODIFY_SCRIPT)] == [
+    assert [label for label, _ in read_overlay_directory(MODIFY_SCRIPT).managed] == [
         f"alpha:{OVERLAY_DIRECTORY}/50-alpha.jsonc",
         f"work:{OVERLAY_DIRECTORY}/50-work.jsonc",
     ]
@@ -140,7 +140,7 @@ def test_a_secondary_checkout_without_the_overlay_directory_supplies_nothing(rep
     write(work / ".chezmoiroot", "home\n")
     (work / "home").mkdir()
 
-    assert read_overlay_directory(MODIFY_SCRIPT) == [
+    assert read_overlay_directory(MODIFY_SCRIPT).managed == [
         (f"personal:{OVERLAY_DIRECTORY}/10-core.jsonc", "{}\n"),
     ]
 
@@ -149,7 +149,7 @@ def test_accepts_an_overlay_directory_that_holds_only_hidden_files(repo: Path) -
     write(repo / "managed" / OVERLAY_DIRECTORY / "10-core.jsonc", "{}\n")
     write(add_checkout(repo, "work") / OVERLAY_DIRECTORY / ".keep", "")
 
-    assert read_overlay_directory(MODIFY_SCRIPT) == [
+    assert read_overlay_directory(MODIFY_SCRIPT).managed == [
         (f"personal:{OVERLAY_DIRECTORY}/10-core.jsonc", "{}\n"),
     ]
 
@@ -321,3 +321,81 @@ def test_uv_modify_script_composes_its_overlay_directory_into_the_live_config(
             {"name": "internal", "url": "https://packages.example/simple", "explicit": True},
         ],
     }
+
+
+@pytest.mark.parametrize(
+    ("kind", "reason"),
+    [
+        ("absolute", "unsafe source root"),
+        ("parent", "unsafe source root"),
+        ("symlink", "source root outside its checkout"),
+        ("linked-marker", "unsafe .chezmoiroot"),
+        ("outside-directory", "resolves outside its source"),
+        ("dangling-directory", "is unavailable"),
+        ("dangling-parent", "is unavailable"),
+    ],
+)
+def test_rejects_unsafe_overlay_locations(repo: Path, kind: str, reason: str) -> None:
+    work = add_checkout(repo, "work")
+    outside = repo / "outside"
+    outside.mkdir()
+    if kind == "linked-marker":
+        (work / ".chezmoiroot").symlink_to(write(outside / "root", "."))
+    elif kind == "outside-directory":
+        (work / "private_dot_app").mkdir()
+        (work / OVERLAY_DIRECTORY).symlink_to(outside)
+    elif kind == "dangling-parent":
+        (work / "private_dot_app").symlink_to(work / "missing")
+    elif kind == "dangling-directory":
+        (work / "private_dot_app").mkdir()
+        (work / OVERLAY_DIRECTORY).symlink_to(work / "missing")
+    elif kind == "symlink":
+        (work / "home").symlink_to(outside)
+        write(work / ".chezmoiroot", "home")
+    else:
+        write(work / ".chezmoiroot", str(outside) if kind == "absolute" else "../outside")
+    with pytest.raises(ChezmoiModifyError, match=re.escape(reason)):
+        read_overlay_directory(MODIFY_SCRIPT)
+
+
+def test_directory_separates_removals_from_managed_settings(repo: Path) -> None:
+    write(repo / "managed" / OVERLAY_DIRECTORY / "10.json", '{"keep":true}')
+    work = add_checkout(repo, "work")
+    write(work / OVERLAY_DIRECTORY / "10.remove.json", '{"old":1}')
+    write(work / OVERLAY_DIRECTORY / "20.remove.jsonc.tmpl", '{"theme":"{{ .flavor }}"}')
+    overlays = read_overlay_directory(MODIFY_SCRIPT)
+    assert overlays.managed == [(f"personal:{OVERLAY_DIRECTORY}/10.json", '{"keep":true}')]
+    assert overlays.removals == [
+        (f"work:{OVERLAY_DIRECTORY}/10.remove.json", '{"old":1}'),
+        (f"work:{OVERLAY_DIRECTORY}/20.remove.jsonc.tmpl", '{"theme":"dark"}'),
+    ]
+
+
+def test_modify_script_retires_settings_without_adding_absent_ones(
+    tmp_path: Path, repo: Path
+) -> None:
+    write(repo / "managed" / MODIFY_SCRIPT, '{{- template "modify_claude_settings.py" . -}}')
+    write(repo / "managed" / OVERLAY_DIRECTORY / "10.json", '{"keep":true}')
+    work = add_checkout(repo, "work")
+    write(work / OVERLAY_DIRECTORY / "00.remove.jsonc", '{"old":true,"missing":1,"keep":true}')
+    target = write(tmp_path / "home/.app/settings.json", '{"old":true}')
+    result = chezmoi_cat(tmp_path, repo, target)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"keep": True}
+
+
+@pytest.mark.parametrize("filename", ["bad.remove.toml", "bad.remove.yaml", "bad.remove.json.bak"])
+def test_json_directory_rejects_misnamed_removals(repo: Path, filename: str) -> None:
+    write(add_checkout(repo, "work") / OVERLAY_DIRECTORY / filename, "{}")
+    with pytest.raises(ChezmoiModifyError, match=re.escape(filename)):
+        read_overlay_directory(MODIFY_SCRIPT)
+
+
+def test_undecodable_removal_names_the_source(repo: Path) -> None:
+    work = add_checkout(repo, "work")
+    path = write(work / OVERLAY_DIRECTORY / "old.remove.json", "")
+    path.write_bytes(b"\xff")
+    with pytest.raises(
+        ChezmoiModifyError, match=re.escape(f"work:{OVERLAY_DIRECTORY}/{path.name}")
+    ):
+        read_overlay_directory(MODIFY_SCRIPT)
