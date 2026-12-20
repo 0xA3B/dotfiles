@@ -743,6 +743,10 @@ def test_work_skips_personal_harnesses(home: Path) -> None:
         ("[sandbox_workspace_write]\nnetwork_access = false", "sandbox_workspace_write"),
         ('auto_review = "oops"', "auto_review"),
         ('permissions = "oops"', "permissions"),
+        (
+            "[permissions.current-workspace]\nnetwork = false",
+            "permissions.current-workspace.network",
+        ),
         ("[permissions]\ncurrent-workspace = false", "permissions.current-workspace"),
         (
             "[permissions.current-workspace]\nfilesystem = []",
@@ -954,3 +958,29 @@ def test_codex_keeps_interleaved_plugin_and_permission_settings(home: Path) -> N
     assert profile["filesystem"]["~/.netrc"] == "deny"
     apply(home)
     assert target.read_text() == text
+
+
+def test_codex_rejects_a_malformed_managed_network(
+    home: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    overlay = home.parent / "managed/private_dot_codex/config.toml.d/90-network.toml"
+    overlay.write_text("[permissions.current-workspace]\nnetwork = false\n")
+    with pytest.raises(subprocess.CalledProcessError):
+        apply(home)
+    assert "permissions.current-workspace.network" in capfd.readouterr().err
+    assert not (home / ".codex/config.toml").exists()
+
+
+def test_t3_merges_arrays_and_retires_matching_settings(home: Path) -> None:
+    source = home.parent / "managed/private_dot_t3/private_userdata"
+    (source / "settings.managed.json.tmpl").write_text('{"deny":["new"]}')
+    (source / "settings.remove.json.tmpl").write_text('{"old":{{ .work_machine | toJson }}}')
+    target = home / ".t3/userdata/settings.json"
+    target.parent.mkdir(parents=True)
+    target.write_text('{"old":false,"deny":["→"]}')
+    for _ in range(2):
+        apply(home)
+        text = target.read_text()
+        assert json.loads(text) == {"deny": ["→", "new"]}
+        assert "→" in text
+        assert not target.with_name("settings.remove.json").exists()

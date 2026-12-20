@@ -13,6 +13,7 @@ from tomlkit.items import AoT, Array, InlineTable, Item, Key, Table
 
 from chezmoi_modify.diagnostics import Diagnostic, MergeResult
 from chezmoi_modify.exceptions import ChezmoiModifyError
+from chezmoi_modify.policy import DEFAULT_POLICY, MergePolicy
 
 type _IdentityConfig = Mapping[str, tuple[str, ...]]
 type _IdentityPathConfig = dict[tuple[str, ...], tuple[str, ...]]
@@ -25,6 +26,7 @@ def merge_toml_overlay(
     managed: str,
     *,
     removals: Sequence[tuple[str, str]] = (),
+    policy: MergePolicy = DEFAULT_POLICY,
     array_table_identity: _IdentityConfig | None = None,
 ) -> MergeResult:
     """Apply an authoritative TOML overlay to live TOML text.
@@ -33,12 +35,15 @@ def merge_toml_overlay(
     select nested keys. Arrays and inline tables match as a whole. Raise
     ChezmoiModifyError if a deletion would create a match on the next apply.
     Managed settings always win, regardless of the removal file's position.
-    Standard tables in the overlay merge into standard or inline live tables.
+    Standard tables merge recursively. Managed inline tables are atomic unless
+    their path requests a merge. Exact paths replace the entire live value,
+    overriding any array identity for that path. Merged arrays append missing
+    entries of the same container type or replace an incompatible live value.
     """
     live_doc = _parse_toml(live, "live")
     managed_doc = _parse_managed_toml(managed, "managed")
     identity_config = _normalize_identity_config(array_table_identity or {})
-    _validate_managed_overlay(managed_doc, identity_config=identity_config)
+    _validate_managed_overlay(managed_doc, identity_config=identity_config, policy=policy)
     diagnostics: list[Diagnostic] = []
     if not managed_doc and not removals:
         return MergeResult(
@@ -62,12 +67,13 @@ def merge_toml_overlay(
         rules.append(removed)
 
     try:
-        _remove_matches(live_doc, rules, managed_doc)
+        _remove_matches(live_doc, rules, managed_doc, policy, ())
         _merge_table(
             live_doc,
             managed_doc,
             path=(),
             identity_config=identity_config,
+            policy=policy,
             diagnostics=diagnostics,
         )
     except TOMLKitError as error:
@@ -81,7 +87,11 @@ def merge_toml_overlay(
 
 
 def _remove_matches(
-    live: _TomlTable | InlineTable, rules: Sequence[_TomlTable], managed: _TomlTable | None
+    live: _TomlTable | InlineTable,
+    rules: Sequence[_TomlTable],
+    managed: _TomlTable | None,
+    policy: MergePolicy,
+    path: tuple[str, ...],
 ) -> None:
     """Check all whole-value matches before any nested rule can change the value."""
     by_key: dict[str, list[object]] = {}
@@ -93,7 +103,10 @@ def _remove_matches(
         if key not in live:
             continue
         owned = managed.get(key) if managed is not None else None
-        if owned is not None and not _is_mergeable_table(owned):
+        key_path = (*path, key)
+        if owned is not None and (
+            policy.paths.get(key_path) == "exact" or not _is_mergeable_table(owned)
+        ):
             continue
         current = live[key]
         whole = [v for v in candidates if not _is_mergeable_table(v)]
@@ -109,7 +122,7 @@ def _remove_matches(
             if not _same_toml_value(current, grouped):
                 msg = f"cannot group live TOML table {key} without changing values"
                 raise ChezmoiModifyError(msg)
-            _remove_matches(grouped, nested, owned)
+            _remove_matches(grouped, nested, owned, policy, key_path)
             if _same_toml_value(current, grouped):
                 continue
             if not grouped:
@@ -119,7 +132,7 @@ def _remove_matches(
             else:
                 live[key] = grouped
         elif isinstance(current, Table | InlineTable):
-            _remove_matches(current, nested, owned)
+            _remove_matches(current, nested, owned, policy, key_path)
             if not current:
                 del live[key]
         if owned is None and key in live and any(_same_toml_value(live[key], v) for v in whole):
@@ -164,26 +177,6 @@ def _group_fragments(parent: _TomlTable, key: str) -> None:
     elif isinstance(value, Table):
         for child in list(value):
             _group_fragments(value, str(child))
-
-
-def compose_toml_directory(
-    overlays: Sequence[tuple[str, str]],
-    *,
-    array_table_identity: _IdentityConfig | None = None,
-) -> tuple[str, list[tuple[str, str]]]:
-    """Return composed Managed TOML and labeled Removal overlays for merge_toml_overlay.
-
-    Labels ending in ``.remove.toml`` or ``.remove.toml.tmpl`` identify Removal
-    overlays. Keep them separate so each can match a different retired value.
-    """
-    managed = []
-    removals = []
-    for label, text in overlays:
-        if label.removesuffix(".tmpl").endswith(".remove.toml"):
-            removals.append((label, text))
-        else:
-            managed.append((label, text))
-    return compose_toml_overlays(managed, array_table_identity=array_table_identity), removals
 
 
 def compose_toml_overlays(
@@ -245,16 +238,19 @@ def _compose_table(
         elif _is_mergeable_table(base_value) and _is_mergeable_table(value):
             _compose_table(base_value, value, path=key_path, identity_config=identity_config)
         elif isinstance(base_value, Array) and isinstance(value, Array):
-            for item in value:
-                if item not in base_value:
-                    base_value.append(deepcopy(item))
+            _append_missing(base_value, value)
         else:
             # Composition writes even an equal value, because a later overlay merges differently
             # into, for example, a standard table than into an inline table.
             base[key] = deepcopy(_raw_item(overlay, str(key)))
 
 
-def _validate_managed_overlay(overlay: Container, *, identity_config: _IdentityPathConfig) -> None:
+def _validate_managed_overlay(
+    overlay: Container,
+    *,
+    identity_config: _IdentityPathConfig,
+    policy: MergePolicy = DEFAULT_POLICY,
+) -> None:
     """Reject a managed overlay with an interleaved table or an invalid identity path.
 
     Validating the whole overlay first covers tables that a merge or composition copies whole.
@@ -262,8 +258,8 @@ def _validate_managed_overlay(overlay: Container, *, identity_config: _IdentityP
     and reads only standard tables from it.
     """
     _reject_interleaved_tables(overlay, path=())
-    _validate_identity_paths(overlay, path=(), identity_config=identity_config)
-    _standardize_dotted_tables(overlay)
+    _validate_identity_paths(overlay, path=(), identity_config=identity_config, policy=policy)
+    _standardize_tables(overlay, policy, ())
 
 
 def _reject_interleaved_tables(table: _TomlTable, *, path: tuple[str, ...]) -> None:
@@ -283,20 +279,27 @@ def _validate_identity_paths(
     *,
     path: tuple[str, ...],
     identity_config: _IdentityPathConfig,
+    policy: MergePolicy,
 ) -> None:
     for key, value in table.items():
         key_path = (*path, str(key))
+        if policy.paths.get(key_path) == "exact":
+            continue
         if key_path in identity_config:
             if not isinstance(value, AoT):
                 msg = f"managed TOML path {'.'.join(key_path)} must be an array of tables"
                 raise ChezmoiModifyError(msg)
             _validate_managed_identities(value, identity_config[key_path], key_path)
             for entry in value.body:
-                _validate_identity_paths(entry, path=key_path, identity_config=identity_config)
+                _validate_identity_paths(
+                    entry, path=key_path, identity_config=identity_config, policy=policy
+                )
         # Several dotted keys under one table, such as `tool.other = 2` and `tool.index = 1`, make
         # that table an OutOfOrderTableProxy, which can still hold an identity path.
         elif _is_mergeable_table(value) or isinstance(value, OutOfOrderTableProxy):
-            _validate_identity_paths(value, path=key_path, identity_config=identity_config)
+            _validate_identity_paths(
+                value, path=key_path, identity_config=identity_config, policy=policy
+            )
 
 
 def _reject_interleaved_table(
@@ -355,10 +358,17 @@ def _merge_table(
     *,
     path: tuple[str, ...],
     identity_config: _IdentityPathConfig,
+    policy: MergePolicy,
     diagnostics: list[Diagnostic],
 ) -> None:
     for key, managed_value in managed_table.items():
         key_path = (*path, str(key))
+        operation = policy.paths.get(key_path)
+        if operation == "exact":
+            current = live_table.get(key)
+            _reject_interleaved_table(live_table, str(key), current, "live", key_path)
+            _write_value(live_table, str(key), current, _raw_item(managed_table, str(key)))
+            continue
         if key_path in identity_config:
             _merge_array_table(
                 live_table,
@@ -367,12 +377,20 @@ def _merge_table(
                 identity_fields=identity_config[key_path],
                 identity_path=key_path,
                 identity_config=identity_config,
+                policy=policy,
                 diagnostics=diagnostics,
             )
             continue
 
         live_value = live_table.get(key)
         _reject_interleaved_table(live_table, str(key), live_value, "live", key_path)
+        if (
+            (operation or policy.arrays) == "merge"
+            and isinstance(managed_value, Array | AoT)
+            and isinstance(live_value, type(managed_value))
+        ):
+            _append_missing(live_value, managed_value)
+            continue
         if _is_mergeable_table(managed_value):
             # Merge into a live inline table instead of replacing it, so local keys survive.
             if isinstance(live_value, InlineTable):
@@ -385,6 +403,7 @@ def _merge_table(
                 managed_value,
                 path=key_path,
                 identity_config=identity_config,
+                policy=policy,
                 diagnostics=diagnostics,
             )
             continue
@@ -400,6 +419,7 @@ def _merge_array_table(
     identity_fields: tuple[str, ...],
     identity_path: tuple[str, ...],
     identity_config: _IdentityPathConfig,
+    policy: MergePolicy,
     diagnostics: list[Diagnostic],
 ) -> None:
     if not isinstance(managed_value, AoT):
@@ -434,6 +454,7 @@ def _merge_array_table(
             managed_entry,
             path=identity_path,
             identity_config=identity_config,
+            policy=policy,
             diagnostics=diagnostics,
         )
         if duplicate_indexes:
@@ -530,6 +551,12 @@ def _write_value(table: _TomlTable, key: str, current: object, item: object) -> 
     table[key] = deepcopy(item)
 
 
+def _append_missing(base: Array | AoT, entries: Array | AoT) -> None:
+    for item in entries:
+        if not any(_same_toml_value(item, entry) for entry in base):
+            base.append(deepcopy(item))
+
+
 def _same_toml_value(left: object, right: object) -> bool:
     return _canonical(left) == _canonical(right)
 
@@ -602,14 +629,19 @@ def _grouped_table(parent: _TomlTable | InlineTable, key: str) -> Table:
     return _standard_table(entries)
 
 
-def _standardize_dotted_tables(table: _TomlTable) -> None:
+def _standardize_tables(table: _TomlTable, policy: MergePolicy, path: tuple[str, ...]) -> None:
     for key in list(table.keys()):
+        key_path = (*path, str(key))
         value = _standardize_dotted_table(table, key, table.get(key))
+        # Promote explicitly merged inline tables before checking removal ownership.
+        if isinstance(value, InlineTable) and policy.paths.get(key_path) == "merge":
+            table[key] = dict(value)
+            value = table[key]
         if isinstance(value, Table):
-            _standardize_dotted_tables(value)
+            _standardize_tables(value, policy, key_path)
         elif isinstance(value, AoT):
             for entry in value.body:
-                _standardize_dotted_tables(entry)
+                _standardize_tables(entry, policy, key_path)
 
 
 def _standard_table(entries: list[tuple[Key | None, Item]]) -> Table:

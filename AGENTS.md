@@ -121,8 +121,8 @@ Relationships:
 
 - A **Modify script** applies one **Managed overlay**, or the overlays of one **Overlay directory**,
   to its live target file.
-- The Codex and uv **Modify scripts** apply each **Removal overlay** independently to live TOML. A
-  **Managed overlay** from any active source takes precedence over a removal.
+- Each **Modify script** applies **Removal overlays** independently to live settings. A **Managed
+  overlay** from any active source takes precedence over a removal.
 - A **Modify script** in the **Primary source** composes the **Managed overlays** of its **Overlay
   directory** from the **Primary source**, then from the same path in each **Secondary source**
   alphabetically, and within each source in file-name order, so a `10-` or `20-` name prefix sets

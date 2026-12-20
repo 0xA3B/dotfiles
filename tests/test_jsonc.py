@@ -5,6 +5,7 @@ from textwrap import dedent
 import pytest
 from chezmoi_modify.exceptions import ChezmoiModifyError
 from chezmoi_modify.jsonc import compose_jsonc_overlays, merge_jsonc_overlay
+from chezmoi_modify.policy import MergePolicy
 
 
 def test_jsonc_overlay_overwrites_scalars_and_recursively_merges_objects() -> None:
@@ -52,15 +53,15 @@ def test_jsonc_overlay_replaces_arrays() -> None:
 def test_only_selected_array_paths_retain_local_entries() -> None:
     live = '{"a":{"b":[{"id":2},{"id":1}]},"a.b":[1],"other":{"b":[1],"a":{"b":[1]}}}'
     managed = '{"a":{"b":[{"id":1},{"id":3},{"id":3}]},"a.b":[2],"other":{"b":[2],"a":{"b":[2]}}}'
-    paths = [("a", "b")]
-    result = merge_jsonc_overlay(live, managed, merge_array_paths=paths)
+    policy = MergePolicy(paths={("a", "b"): "merge"})
+    result = merge_jsonc_overlay(live, managed, policy=policy)
     assert json.loads(result.text) == {
         "a": {"b": [{"id": 2}, {"id": 1}, {"id": 3}]},
         "a.b": [2],
         "other": {"b": [2], "a": {"b": [2]}},
     }
     assert result.diagnostics == ()
-    assert merge_jsonc_overlay(result.text, managed, merge_array_paths=paths) == result
+    assert merge_jsonc_overlay(result.text, managed, policy=policy) == result
 
 
 @pytest.mark.parametrize(
@@ -69,7 +70,9 @@ def test_only_selected_array_paths_retain_local_entries() -> None:
     ids=["missing", "null", "object"],
 )
 def test_selected_array_installs_when_live_value_is_not_a_list(live: str) -> None:
-    result = merge_jsonc_overlay(live, '{"a":{"b":[2]}}', merge_array_paths=[("a", "b")])
+    result = merge_jsonc_overlay(
+        live, '{"a":{"b":[2]}}', policy=MergePolicy(paths={("a", "b"): "merge"})
+    )
     assert json.loads(result.text) == {"a": {"b": [2], "c": 1}}
     assert result.diagnostics == ()
 
@@ -117,9 +120,10 @@ def test_semantically_satisfied_overlay_preserves_live_formatting() -> None:
 
 
 def test_empty_managed_jsonc_overlay_is_quiet_noop() -> None:
-    result = merge_jsonc_overlay('{"local": true}', "// no managed settings yet\n")
+    live = '{// local\n"local": true,}\n'
+    result = merge_jsonc_overlay(live, "// no managed settings yet\n")
 
-    assert result.text == '{\n  "local": true\n}\n'
+    assert result.text == live
     assert result.diagnostics == ()
 
 
@@ -243,4 +247,56 @@ def test_unordered_string_arrays_keep_live_text_for_nested_arrays() -> None:
 def test_empty_overlay_keeps_non_ascii_characters_literal() -> None:
     result = merge_jsonc_overlay('{"rule": "a → b"}', "{}", ensure_ascii=False)
 
-    assert result.text == '{\n  "rule": "a → b"\n}\n'
+    assert result.text == '{"rule": "a → b"}'
+
+
+def test_jsonc_booleans_and_numbers_are_distinct() -> None:
+    result = merge_jsonc_overlay('{"x":1}', '{"x":true}')
+    assert json.loads(result.text)["x"] is True
+    combined = compose_jsonc_overlays([("core", '{"a":[1]}'), ("extra", '{"a":[true]}')])
+    assert json.loads(combined)["a"][1] is True
+
+
+@pytest.mark.parametrize(
+    ("live", "rule", "expected"),
+    [
+        ('{"x":{"old":2,"keep":1}}', '{"x":{"old":2}}', '{"x":{"keep":1}}'),
+        ('{"x":{"old":2}}', '{"x":{"old":2}}', "{}"),
+        ('{"x":[1,2]}', '{"x":[1,2]}', "{}"),
+        ('{"x":[1]}', '{"x":[1,2]}', '{"x":[1]}'),
+        ('{"x":["a","b"]}', '{"x":["b","a"]}', '{"x":["a","b"]}'),
+        ('{"x":1}', '{"x":true}', '{"x":1}'),
+        ('{"x":null}', '{"x":null}', "{}"),
+    ],
+    ids=["sibling", "prune", "array", "partial", "order", "boolean", "null"],
+)
+def test_jsonc_removals_match_whole_values(live: str, rule: str, expected: str) -> None:
+    rules = [("old", rule)]
+    result = merge_jsonc_overlay(live, "{}", removals=rules, unordered_string_arrays=True)
+    assert json.loads(result.text) == json.loads(expected)
+    assert (
+        merge_jsonc_overlay(result.text, "{}", removals=rules, unordered_string_arrays=True)
+        == result
+    )
+
+
+@pytest.mark.parametrize("old", [1, 2])
+def test_independent_removals_keep_managed_json_keys(old: int) -> None:
+    rules = [("one", '{"x":1,"keep":null}'), ("two", '{"x":2,"keep":null}')]
+    live = json.dumps({"x": old, "keep": None})
+    result = merge_jsonc_overlay(live, '{"keep":null}', removals=rules)
+    assert json.loads(result.text) == {"keep": None}
+
+
+def test_jsonc_exact_object_and_array_override_merge_defaults() -> None:
+    live = '{"a":{"b":{"local":true}},"a.b":{"local":true},"other":[0],"ordered":["b","a"]}'
+    managed = '{"a":{"b":{}},"a.b":{},"other":[1],"ordered":["a","b"]}'
+    policy = MergePolicy(arrays="merge", paths={("a", "b"): "exact", ("ordered",): "exact"})
+    result = merge_jsonc_overlay(live, managed, policy=policy)
+    assert json.loads(result.text) == {
+        "a": {"b": {}},
+        "a.b": {"local": True},
+        "other": [0, 1],
+        "ordered": ["a", "b"],
+    }
+    assert merge_jsonc_overlay(result.text, managed, policy=policy) == result

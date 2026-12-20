@@ -1,6 +1,7 @@
 """Merge helpers for simple line-oriented key/value files."""
 
 from dataclasses import dataclass
+lazy from collections.abc import Sequence
 
 from chezmoi_modify.diagnostics import Diagnostic, MergeResult
 from chezmoi_modify.exceptions import ChezmoiModifyError
@@ -14,16 +15,26 @@ class _ManagedLine:
     text: str
 
 
-def merge_managed_keys(live: str, managed: str) -> MergeResult:
+def merge_managed_keys(
+    live: str, managed: str, *, removals: Sequence[tuple[str, str]] = ()
+) -> MergeResult:
     """Apply authoritative managed key/value lines to live text.
 
     The managed line text is canonical for managed keys. Existing managed keys
     are replaced at their first live occurrence, later live duplicates are
     removed, missing managed keys are inserted as a top block, and unmanaged
-    duplicate keys are preserved.
+    duplicate keys are preserved. Removal overlays delete only unmanaged lines
+    matching both the normalized key and the literal text after the first equals sign.
     """
     managed_lines = _parse_managed_lines(managed)
-    if not managed_lines:
+    retired: set[tuple[str, str]] = set()
+    for label, text in removals:
+        try:
+            for line in _parse_managed_lines(text):
+                retired.add((line.key, line.text.partition("=")[2]))
+        except ChezmoiModifyError as error:
+            raise ChezmoiModifyError(f"{label}: {error}") from error
+    if not managed_lines and not removals:
         return MergeResult(
             text=_ensure_one_trailing_newline(live),
             diagnostics=(
@@ -41,6 +52,8 @@ def merge_managed_keys(live: str, managed: str) -> MergeResult:
     for line in live.splitlines():
         key = _assignment_key(line)
         if key is None or key not in managed_by_key:
+            if key is not None and (key, line.partition("=")[2]) in retired:
+                continue
             output_lines.append(line)
             continue
         if key in seen_managed_keys:

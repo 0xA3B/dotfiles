@@ -6,9 +6,9 @@ import pytest
 import tomlkit
 from chezmoi_modify.diagnostics import Diagnostic
 from chezmoi_modify.exceptions import ChezmoiModifyError
+from chezmoi_modify.policy import MergePolicy
 from chezmoi_modify.toml import (
     coalesce_toml_tables,
-    compose_toml_directory,
     compose_toml_overlays,
     merge_toml_overlay,
 )
@@ -16,13 +16,11 @@ from tomlkit.items import Table
 
 
 def test_removal_overlays_retire_each_old_value_without_overriding_managed_keys() -> None:
-    managed, removals = compose_toml_directory(
-        [
-            ("core.remove.toml", "[tool]\nold = 1\nkept = true\n"),
-            ("work.toml", "[tool]\nkept = true\n"),
-            ("work.remove.toml.tmpl", "[tool]\nold = 2\nkept = true\n"),
-        ]
-    )
+    managed = "[tool]\nkept = true\n"
+    removals = [
+        ("core.remove.toml", "[tool]\nold = 1\nkept = true\n"),
+        ("work.remove.toml.tmpl", "[tool]\nold = 2\nkept = true\n"),
+    ]
     for old in (1, 2):
         live = f"[tool]\nold = {old}\nkept = true # local comment\n"
         result = merge_toml_overlay(live, managed, removals=removals)
@@ -887,3 +885,59 @@ def test_coalesce_rejects_a_split_array_entry_it_cannot_group() -> None:
     assert tomllib.loads(live)["tool"]["items"] == [{"id": 1, "metadata": {"active": True}}]
     with pytest.raises(ChezmoiModifyError, match="live TOML could not be grouped"):
         coalesce_toml_tables(live, {"tool"})
+
+
+def test_toml_exact_table_and_additive_array_apply_after_composition() -> None:
+    managed = compose_toml_overlays(
+        [("first", "[domains]\na = true\n"), ("last", "[domains]\nb = true\n")]
+    )
+    live = "items = [1, 2]\n[domains]\nx = true\n[local]\na = true\n"
+    policy = MergePolicy(paths={("domains",): "exact", ("items",): "merge"})
+    managed = "items = [2, 3]\n" + managed
+    result = merge_toml_overlay(live, managed, policy=policy)
+    assert tomllib.loads(result.text) == {
+        "items": [1, 2, 3],
+        "domains": {"a": True, "b": True},
+        "local": {"a": True},
+    }
+    assert merge_toml_overlay(result.text, managed, policy=policy) == result
+
+
+def test_toml_array_merge_uses_the_same_value_comparison_as_composition() -> None:
+    first, second = "values = [1]", "values = [1.0, true, 1]"
+    composed = compose_toml_overlays([("first", first), ("second", second)])
+    merged = merge_toml_overlay(first, second, policy=MergePolicy(arrays="merge"))
+    for text in (composed, merged.text):
+        assert [type(item) for item in tomllib.loads(text)["values"]] == [int, float, bool]
+
+
+@pytest.mark.parametrize("live", ["x = {local=true}", "[x]\nlocal=true"])
+def test_explicit_merge_of_inline_table_keeps_live_siblings(live: str) -> None:
+    managed = "x = {new=true}"
+    policy = MergePolicy(paths={("x",): "merge"})
+    result = merge_toml_overlay(live, managed, policy=policy)
+    assert tomllib.loads(result.text) == {"x": {"local": True, "new": True}}
+    assert merge_toml_overlay(result.text, managed, policy=policy) == result
+
+
+def test_exact_table_owns_descendants_even_when_removals_overlap() -> None:
+    live = "x = {a = {old = 1, keep = 2}}"
+    rules = [("whole", "x.a = {keep = 2}"), ("child", "x.a.old = 1")]
+    policy = MergePolicy(paths={("x",): "exact"})
+    result = merge_toml_overlay(live, "[x]\n", policy=policy, removals=rules)
+    assert tomllib.loads(result.text) == {"x": {}}
+    assert merge_toml_overlay(result.text, "[x]\n", policy=policy, removals=rules) == result
+
+
+@pytest.mark.parametrize("path", [("tool",), ("tool", "index")], ids=["parent", "array"])
+def test_toml_exact_path_can_clear_an_identified_array(path: tuple[str, ...]) -> None:
+    live = '[[tool.index]]\nurl = "local"\n'
+    policy = MergePolicy(paths={path: "exact"})
+    identity = {"tool.index": ("url",)}
+    managed = "[tool]\nindex = []\n"
+    result = merge_toml_overlay(live, managed, policy=policy, array_table_identity=identity)
+    assert tomllib.loads(result.text) == {"tool": {"index": []}}
+    assert (
+        merge_toml_overlay(result.text, managed, policy=policy, array_table_identity=identity)
+        == result
+    )

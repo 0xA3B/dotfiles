@@ -10,50 +10,28 @@ import os
 import sys
 from pathlib import Path
 
+source = os.environ.get("CHEZMOI_SOURCE_DIR", "")
+if not source:
+    sys.exit("modify script: CHEZMOI_SOURCE_DIR is not set")
+sys.path.insert(0, str(Path(source).parent / "tools"))
 
-def add_helper_path() -> None:
-    """Add the repo helper library to sys.path."""
-    chezmoi_source_dir = os.environ.get("CHEZMOI_SOURCE_DIR")
-    if chezmoi_source_dir is None:
-        sys.exit("modify_uv.toml: CHEZMOI_SOURCE_DIR is not set")
-    sys.path.insert(0, str(Path(chezmoi_source_dir).parent / "tools"))
-
-
-add_helper_path()
-
-from chezmoi_modify.exceptions import ChezmoiModifyError
+from chezmoi_modify.diagnostics import MergeResult
+from chezmoi_modify.runtime import run_modify
 from chezmoi_modify.source import read_overlay_directory
-from chezmoi_modify.toml import compose_toml_directory, merge_toml_overlay
+from chezmoi_modify.toml import compose_toml_overlays, merge_toml_overlay
 
 # uv identifies an index by its URL, so overlays and the live file match entries by it.
 ARRAY_TABLE_IDENTITY = frozendict({"index": ("url",)})
 
 
-def main() -> None:
-    """Merge the uv.toml.d overlays of every source into the live uv config.
-
-    Design: docs/adr/0002-primary-source-composes-overlay-directories.md.
-    """
-    modify_script = os.environ.get("CHEZMOI_SOURCE_FILE", "")
-    if not modify_script:
-        sys.exit("modify_uv.toml: CHEZMOI_SOURCE_FILE is not set")
-    managed, removals = compose_toml_directory(
-        read_overlay_directory(modify_script),
-        array_table_identity=ARRAY_TABLE_IDENTITY,
+def merge(live: str, script: str) -> MergeResult:
+    """Apply uv.toml.d with the same index identity across sources and live settings."""
+    overlays = read_overlay_directory(script)
+    managed = compose_toml_overlays(overlays.managed, array_table_identity=ARRAY_TABLE_IDENTITY)
+    return merge_toml_overlay(
+        live, managed, removals=overlays.removals, array_table_identity=ARRAY_TABLE_IDENTITY
     )
-    result = merge_toml_overlay(
-        sys.stdin.read(),
-        managed,
-        removals=removals,
-        array_table_identity=ARRAY_TABLE_IDENTITY,
-    )
-    for diagnostic in result.diagnostics:
-        print(f"{diagnostic.severity}: {diagnostic.message}", file=sys.stderr)
-    sys.stdout.write(result.text)
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except ChezmoiModifyError as error:
-        sys.exit(f"modify_uv.toml: {error}")
+    run_modify(merge)

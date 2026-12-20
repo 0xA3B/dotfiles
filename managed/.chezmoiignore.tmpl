@@ -25,12 +25,16 @@
 {{- else }}
 !.gemini/AGENTS.md
 .t3/userdata/settings.managed.json
+.t3/userdata/settings.remove.json
 {{- end }}
 
 # Existing modify-script inputs are source-only.
 .npmrc.managed
+.npmrc.remove
 .config/zed/settings.managed.jsonc
+.config/zed/settings.remove.jsonc
 Library/Application Support/Code/User/settings.managed.jsonc
+Library/Application Support/Code/User/settings.remove.jsonc
 
 # Overlay directories are modify-script inputs read from every source.
 .claude/settings.json.d

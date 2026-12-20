@@ -28,9 +28,10 @@ def test_editor_settings_preserve_local_preferences(tmp_path: Path, editor: str)
     config = tmp_path / "chezmoi.toml"
     config.write_text("[data]\nwork_machine = false\n")
     target.mkdir(parents=True)
+    (source / directory / "settings.remove.jsonc").write_text('{"old":"dark"}')
     settings = target / "settings.json"
     settings.write_text(
-        '{"local": true, // keep this preference\n'
+        '{"local": "→", "old":"dark", // keep this preference\n'
         '"auto_update_extensions":{"html":true,"local":false},"vim_mode":false,'
         '"languages":{"Python":{"language_servers":["basedpyright"]}},}'
     )
@@ -52,7 +53,10 @@ def test_editor_settings_preserve_local_preferences(tmp_path: Path, editor: str)
     subprocess.run(command, check=True)  # noqa: S603
     first = settings.read_text()
     result = json.loads(first)
-    assert result["local"] is True
+    assert result["local"] == "→"
+    assert r"\u2192" in first
+    assert "old" not in result
+    assert not (target / "settings.remove.jsonc").exists()
     assert not (target / "settings.managed.jsonc").exists()
     if editor == "zed":
         assert result["vim_mode"] is True

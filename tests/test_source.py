@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 from chezmoi_modify.exceptions import ChezmoiModifyError
-from chezmoi_modify.source import read_source_template_text, read_source_text
+from chezmoi_modify.source import read_single_overlay, read_source_template_text, read_source_text
 
 
 def test_read_source_text_resolves_relative_paths_from_chezmoi_source_dir(
@@ -158,3 +158,45 @@ def test_read_source_template_text_reports_render_errors(
         ChezmoiModifyError, match="source template could not be rendered: template failed"
     ):
         read_source_template_text("settings.managed.jsonc.tmpl")
+
+
+@pytest.mark.parametrize(
+    "filename", ["app.managed.json", "app.remove.json", "app.remove.json.tmpl"]
+)
+def test_single_overlay_rejects_escaping_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, filename: str
+) -> None:
+    source = tmp_path / "managed"
+    source.mkdir()
+    monkeypatch.setenv("CHEZMOI_SOURCE_DIR", str(source))
+    outside = tmp_path / "outside"
+    outside.write_text("{}")
+    if filename != "app.managed.json":
+        (source / "app.managed.json").write_text("{}")
+    (source / filename).symlink_to(outside)
+    with pytest.raises(ChezmoiModifyError, match="outside"):
+        read_single_overlay("modify_app.json", "app.managed.json")
+
+
+def test_single_overlay_requires_managed_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CHEZMOI_SOURCE_DIR", str(tmp_path))
+    (tmp_path / "app.remove.json").write_text("{}")
+    with pytest.raises(ChezmoiModifyError, match=r"app\.managed\.json"):
+        read_single_overlay("modify_app.json", "app.managed.json")
+
+
+def test_single_overlay_requires_a_managed_marker() -> None:
+    with pytest.raises(ChezmoiModifyError, match=r"expected a \.managed filename"):
+        read_single_overlay("modify_app.json", "app.json")
+
+
+def test_single_overlay_reports_undecodable_sibling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CHEZMOI_SOURCE_DIR", str(tmp_path))
+    (tmp_path / "app.managed.json").write_text("{}")
+    (tmp_path / "app.remove.json").write_bytes(b"\xff")
+    with pytest.raises(ChezmoiModifyError, match=r"app\.remove\.json: cannot read"):
+        read_single_overlay("modify_app.json", "app.managed.json")

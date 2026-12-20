@@ -130,3 +130,22 @@ def test_merge_managed_keys_is_idempotent() -> None:
     second_result = merge_managed_keys(first_result.text, managed)
 
     assert second_result.text == first_result.text
+
+
+def test_removals_only_drop_matching_unowned_assignments() -> None:
+    live = "# keep\nx=1\nx=local\ny=old\nz=a=b\n"
+    rules = [("first", "x=1\ny=old\n"), ("second", "z=a=b\n")]
+    result = merge_managed_keys(live, "y=old", removals=rules)
+    assert result.text == "# keep\nx=local\ny=old\n"
+    assert merge_managed_keys(result.text, "y=old", removals=rules) == result
+
+
+def test_removal_only_keeps_unrelated_assignments() -> None:
+    result = merge_managed_keys("old=1\nkeep=2\n", "", removals=[("r", "old=1\n")])
+    assert result.text == "keep=2\n"
+    assert result.diagnostics == ()
+
+
+def test_invalid_removal_names_the_input() -> None:
+    with pytest.raises(ChezmoiModifyError, match=r"dot_npmrc\.remove:"):
+        merge_managed_keys("", "", removals=[("dot_npmrc.remove", "bad line")])
