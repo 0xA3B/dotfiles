@@ -365,6 +365,19 @@ def tmux_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[TmuxCommand]:
             run([*prefix, "kill-server"], capture_output=True, check=False)
 
 
+def assert_pane_directory(tmux: TmuxCommand, session: str, directory: Path) -> None:
+    """Wait for tmux to see the new pane's process and report its working directory."""
+    expected = str(directory.resolve())
+    deadline = time.monotonic() + 5
+    while True:
+        result = tmux("display-message", "-p", "-t", f"={session}:", "#{pane_current_path}")
+        if result.stdout.strip() == expected or time.monotonic() >= deadline:
+            break
+        time.sleep(0.05)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == expected
+
+
 def test_current_directory_creates_session_and_attaches(
     tmux_server: TmuxCommand, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -379,8 +392,7 @@ def test_current_directory_creates_session_and_attaches(
     name = "tmx" + str(tmp_path.resolve())
     assert result.stdout.strip() == name
     assert attached == [("tmux", ["tmux", "attach-session", "-t", "=" + name])]
-    result = tmux_server("display-message", "-p", "-t", "=" + name + ":", "#{pane_current_path}")
-    assert result.stdout.strip() == str(tmp_path.resolve())
+    assert_pane_directory(tmux_server, name, tmp_path)
 
 
 @pytest.fixture
@@ -444,16 +456,7 @@ def test_directory_names_are_distinct_and_do_not_expand_tmux_formats(
         assert tmx.main([str(directory)]) == 0
         name = "tmx" + str(tmp_path.resolve()) + "/" + encoded
         assert connections[-1][1][-1] == "=" + name
-        target = "=" + name + ":"
-        # tmux reads the pane's directory from its process, which may not have started yet.
-        deadline = time.monotonic() + 5
-        while True:
-            result = tmux_server("display-message", "-p", "-t", target, "#{pane_current_path}")
-            if result.stdout.strip() == str(directory.resolve()) or time.monotonic() > deadline:
-                break
-            time.sleep(0.05)
-        assert result.returncode == 0, result.stderr
-        assert result.stdout.strip() == str(directory.resolve())
+        assert_pane_directory(tmux_server, name, directory)
     result = tmux_server("list-sessions", "-F", "#{session_name}")
     assert len(result.stdout.splitlines()) == 5
 
