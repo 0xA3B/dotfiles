@@ -21,7 +21,7 @@ indent_size = 4
 [*.{toml,toml.tmpl}]
 indent_size = 4
 
-[managed/private_dot_*/**/modify_private_settings.json.tmpl]
+[managed/**/modify_private_settings.json.tmpl]
 indent_size = 4
 
 [*.fish]

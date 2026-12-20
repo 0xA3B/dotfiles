@@ -1,0 +1,47 @@
+[
+  {
+    "context": "Editor && mode == full && vim_mode == insert",
+    "bindings": { "j j": "vim::NormalBefore" }
+  },
+  {
+    "context": "Editor && mode == full && vim_mode == normal && !menu",
+    "bindings": {
+      "space [": "pane::ActivatePreviousItem",
+      "space ]": "pane::ActivateNextItem",
+      "space b b": "pane::AlternateFile",
+      "space space": "tab_switcher::OpenInActivePane",
+      "ctrl-w v": "pane::SplitRight",
+      "ctrl-w s": "pane::SplitDown",
+      "space n": "buffer_search::Dismiss",
+      "space o": "vim::InsertEmptyLineBelow",
+      "space shift-o": "vim::InsertEmptyLineAbove",
+      "d i": ["workspace::SendKeystrokes", "\" _ d i"],
+      "d a": ["workspace::SendKeystrokes", "\" _ d a"],
+      "space e": "project_panel::ToggleFocus",
+      "space f": "editor::Format",
+      "space /": "pane::DeploySearch",
+      "space s g": "pane::DeploySearch",
+      "space s f": "file_finder::Toggle",
+      "space s b": "buffer_search::Deploy",
+      "space s s": "outline::Toggle",
+      "space s d": "diagnostics::Deploy",
+      "space t h": "editor::ToggleInlayHints",
+      "space h b": "editor::BlameHover",
+      "space h p": "editor::ToggleSelectedDiffHunks"
+    }
+  },
+  {
+    "context": "Editor && mode == full && vim_mode == visual && !menu",
+    "bindings": {
+      "shift-s": ["vim::PushAddSurrounds", {}],
+      "space f": "editor::FormatSelections"
+    }
+  },
+  {
+    "context": "Editor && mode == full && (vim_mode == normal || vim_mode == visual) && !menu",
+    "bindings": {
+      "space h s": "git::ToggleStaged",
+      "space h r": "git::Restore"
+    }
+  }
+]

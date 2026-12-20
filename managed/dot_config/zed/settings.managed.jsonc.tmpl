@@ -1,0 +1,103 @@
+{{- $extensions := list "catppuccin" "catppuccin-icons" "fish" "html" "lua" "oxc" "tombi" "toml" "tsgo" -}}
+{
+  // Include Zed's default HTML extension in the manual update policy.
+  "auto_install_extensions": {
+    {{- range $extensions }}
+    "{{ . }}": true,
+    {{- end }}
+  },
+  "auto_update_extensions": {
+    {{- range $extensions }}
+    "{{ . }}": false,
+    {{- end }}
+  },
+
+  "base_keymap": "VSCode",
+  "vim_mode": true,
+  "vim": { "use_system_clipboard": "always" },
+  "which_key": { "enabled": true },
+  "relative_line_numbers": "enabled",
+  "vertical_scroll_margin": 10,
+  "use_smartcase_search": true,
+  "theme": "Catppuccin Mocha",
+  "icon_theme": "Catppuccin Mocha",
+  "buffer_font_family": "FiraCode Nerd Font Mono",
+  "buffer_font_size": 14,
+  "terminal": { "font_family": "FiraCode Nerd Font Mono", "font_size": 13 },
+  "minimap": { "show": "never" },
+  "soft_wrap": "bounded",
+  "preferred_line_length": 100,
+  "wrap_guides": [100],
+  "file_types": { "TOML": ["mise.lock", "uv.lock"] },
+
+  "lsp": {
+    "ty": {
+      "initialization_options": { "experimental": { "useUv": "on" } },
+      "settings": { "ty": { "completions": { "completeFunctionParentheses": true } } }
+    },
+    "oxlint": {
+      "initialization_options": { "settings": { "fixKind": "safe_fix" } }
+    }
+  },
+
+  "format_on_save": "off",
+  "languages": {
+    "Python": {
+      "language_servers": ["ty", "ruff"],
+      "code_actions_on_format": {
+        "source.fixAll.ruff": true,
+        "source.organizeImports.ruff": true
+      },
+      "formatter": { "language_server": { "name": "ruff" } },
+      "format_on_save": "on"
+    },
+    "Lua": {
+      "formatter": {
+        "external": {
+          "command": "stylua",
+          "arguments": ["--search-parent-directories", "--stdin-filepath", "{buffer_path}", "-"]
+        }
+      },
+      "format_on_save": "on"
+    },
+    "Fish": {
+      "formatter": { "external": { "command": "fish_indent" } }
+    },
+    "Shell Script": {
+      // Passing just the file name keeps EditorConfig in charge of dialect and indentation.
+      "formatter": { "external": { "command": "shfmt", "arguments": ["--filename", "{buffer_path}"] } },
+      "format_on_save": "off"
+    },
+    "TOML": {
+      "language_servers": ["tombi"],
+      "formatter": { "language_server": { "name": "tombi" } },
+      "format_on_save": "off"
+    },
+    "Go": { "format_on_save": "off" },
+    // Keep Oxlint opt-in for projects that have a config. Run Oxfmt on PATH to
+    // avoid the extension's separate npm install when a project lacks Oxfmt.
+    {{- $scripts := list "JavaScript" "TypeScript" "TSX" }}
+    {{- range $lang := concat $scripts (list "Markdown" "JSON" "JSONC" "YAML") }}
+    "{{ $lang }}": {
+      {{- if has $lang $scripts }}
+      "language_servers": ["typescript-ls"],
+      "code_actions_on_format": { "source.fixAll.oxc": true },
+      "format_on_save": "on",
+      {{- else }}
+      "language_servers": ["!oxfmt", "..."],
+      {{- if eq $lang "Markdown" }}
+      "soft_wrap": "bounded",
+      "remove_trailing_whitespace_on_save": false,
+      "format_on_save": "on",
+      {{- else }}
+      "format_on_save": "off",
+      {{- end }}
+      {{- end }}
+      "prettier": { "allowed": false },
+      "formatter": {
+        "external": { "command": "oxfmt", "arguments": ["--stdin-filepath", "{buffer_path}"] }
+      }
+    },
+    {{- end }}
+  }
+}

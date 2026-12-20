@@ -1,6 +1,4 @@
 #!/usr/bin/env -S uv run --quiet --script
-# vim: set filetype=python :
-#
 # /// script
 # requires-python = ">=3.15,<3.16"
 # ///
@@ -40,7 +38,7 @@ def managed_config_source_path() -> str:
 
 
 def main() -> None:
-    """Merge managed VS Code settings into the live user settings."""
+    """Merge managed editor settings into the live user settings."""
     managed = read_source_template_text(managed_config_source_path())
     result = merge_jsonc_overlay(sys.stdin.read(), managed)
     for diagnostic in result.diagnostics:
