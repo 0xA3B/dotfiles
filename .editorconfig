@@ -9,8 +9,9 @@ insert_final_newline = true
 max_line_length = 100
 trim_trailing_whitespace = true
 
-# shfmt: indent case arms under their case statement, and keep binary operators such as `|` and
-# `&&` at the start of a continued line.
+# Configure shfmt here only: shfmt ignores .editorconfig when it receives any parser or printer
+# flag (such as -i, -ci, or -s). Indent case arms under their case statement, and keep binary
+# operators such as `|` and `&&` at the start of a continued line.
 switch_case_indent = true
 binary_next_line = true
 

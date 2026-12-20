@@ -2,33 +2,50 @@
 
 ## Purpose
 
-This repository maintains a public-safe, reproducible baseline for personal machine setup with
-chezmoi. Preserve these outcomes:
+This repository maintains a public-safe, reproducible personal baseline for machine setup with
+chezmoi, authored for a single maintainer rather than external users. Machines are currently macOS;
+the repository is moving toward portable macOS and Linux support (Windows is out of scope),
+consolidated configuration across coding-agent harnesses, and unified editor and keybinding
+conventions across tools.
 
-- Managed dotfiles apply cleanly from `managed/` with `chezmoi apply`.
-- Work-only, private, secret, and machine-local state stays out of tracked public files.
-- Baseline shell, editor, runtime, package-manager, and bootstrap behavior stays consistent across
-  machines while leaving room for local overlays.
-- Repository tooling and modify helpers remain small, testable, and focused on safely managing
-  selected configuration state.
+Preserve these invariants:
+
+- Managed dotfiles apply cleanly from `managed/` with `chezmoi apply`, leaving room for local and
+  **Secondary source** overlays.
+- The repository stays safe to publish openly: private, work-only, secret, and machine-local state
+  stays outside tracked files, routed to a private **Secondary source** or local machine state.
 
 ## Repository model
 
-- This repository is a `chezmoi` source repository.
-- `.chezmoiroot` points chezmoi at `managed/`. Files there may materialize directly, transform
-  existing targets, trigger actions, or remain source-only through `.chezmoiignore.tmpl`.
-- Treat the applicable source state under `managed/` as authoritative for committed configuration.
-- Inspect live files under `$HOME` only when diagnosing local drift or machine-specific behavior.
+- `.chezmoiroot` points chezmoi at `managed/`. When editing configuration, treat the applicable
+  source state under `managed/` as authoritative; inspect live files under `$HOME` only when
+  diagnosing local drift or machine-specific behavior.
+- Keep repository tooling outside `managed/` unless it must be part of the chezmoi source state.
 - Keep local working artifacts under `.local/`, not tracked project state.
+
+## Nested instructions
+
+- Before reading or editing files under `managed/`, read [managed/AGENTS.md](managed/AGENTS.md).
+- Before editing coding-agent configuration under `managed/.chezmoitemplates/agents/`,
+  `managed/.chezmoitemplates/claude/`, `managed/private_dot_claude*/`, `managed/private_dot_codex/`,
+  `managed/private_dot_gemini/`, or `managed/private_dot_t3/`, read
+  [docs/agent-configuration.md](docs/agent-configuration.md).
+- Before reading or editing files under `managed/dot_config/nvim/`, read
+  [managed/dot_config/nvim/AGENTS.md](managed/dot_config/nvim/AGENTS.md).
+- Before reading or editing files under
+  `managed/private_Library/private_Application Support/private_Code/User/`, read
+  [managed/private_Library/private_Application Support/private_Code/User/AGENTS.md](<managed/private_Library/private_Application Support/private_Code/User/AGENTS.md>).
+- Before reading or editing files under `managed/private_dot_codex/rules/`, read
+  [managed/private_dot_codex/rules/AGENTS.md](managed/private_dot_codex/rules/AGENTS.md).
+- Before reading or editing files under `tests/`, read [tests/AGENTS.md](tests/AGENTS.md).
+- Before reading or editing files under `tools/`, read [tools/AGENTS.md](tools/AGENTS.md).
 
 ## Public and private boundaries
 
-- This repository is intended to remain public-safe.
-- Do not add private work endpoints, internal package indexes, credentials, tokens, or
-  employer-specific configuration to tracked files.
-- Keep work-only, secret, and machine-local values outside tracked files; put content private to a
-  **Secondary source** in that source's own repository. Template and ignore logic may control
-  whether public-safe source content is applied, but they do not make tracked private content safe.
+- Do not add private work endpoints, internal package indexes, credentials, tokens,
+  employer-specific configuration, or machine-local values to tracked files; put content private to
+  a **Secondary source** in that source's own repository. Template and ignore logic control whether
+  public-safe source content is applied, not whether tracked private content is safe.
 - Write each target from exactly one source. Before adding a `managed/` file, check that no
   **Secondary source** writes its target; route secondary content into shared tools through drop-in
   directories, `includeIf`, or environment variables instead. For a target with none of those
@@ -38,8 +55,6 @@ chezmoi. Preserve these outcomes:
   [ADR 0001](docs/adr/0001-secondary-sources-as-nested-repositories.md).
 - In tracked Markdown and other public-facing repo content, do not use absolute local filesystem
   paths such as `/Users/...`.
-- Use file-relative targets for Markdown links. Use repository-root-relative paths in prose and code
-  spans, except for unambiguous same-directory filenames.
 
 ## Project conventions
 
@@ -49,25 +64,17 @@ chezmoi. Preserve these outcomes:
   self-contained declarative changes directly (such as a Brewfile entry, Neovim lockfile update,
   single setting or **Managed overlay** key, or doc fix) when they touch no executable logic,
   branching templates, repository tooling, or the public/private boundary.
-- Use mise for runtime management and project tasks.
-- When a command relies on a runtime tool managed by mise, run it with `mise exec --` in
-  non-interactive shells.
 - Use the `mise.toml` task surface (`mise run`) for validation and formatting instead of raw tool
-  commands.
-- Use `mise run check` as the default full local gate.
-- Configure shfmt through `.editorconfig` only. shfmt ignores `.editorconfig` when it receives any
-  parser or printer flag, such as `-i`, `-ci`, or `-s`, so pass none.
-- Use the smallest relevant targeted task when narrowing validation.
-- Keep `check`-suffixed tasks non-mutating.
-- Reserve the pre-commit `manual` stage for hooks that do not run at commit time; CI covers them via
-  `mise run format:hygiene`.
+  commands. Run `mise run check` as the default full local gate, or the smallest relevant targeted
+  task when narrowing validation.
 - When adding or renaming a source file whose final suffix does not identify its language, including
   extensionless files and `.tmpl` sources, add an explicit `files.associations` entry in
   `.vscode/settings.json`. In the same change, review `.editorconfig` and add the narrowest matching
   section when the applicable rules do not supply the formatter dialect or indentation.
-- Keep repository tooling outside `managed/` unless it must be part of the chezmoi source state.
 - Treat `AGENTS.md` as canonical agent guidance; sibling `CLAUDE.md` files must import `@AGENTS.md`
   and may add Claude-specific guidance only when it doesn't belong in `AGENTS.md`.
+- Use file-relative targets for Markdown links. Use repository-root-relative paths in prose and code
+  spans, except for unambiguous same-directory filenames.
 
 ## Dependency policy
 
@@ -80,7 +87,7 @@ Apply `engineering:dependency-policy`, with these additions:
   Renovate updates disabled in `.github/renovate.jsonc`. Renovate takes their in-range releases only
   through weekly lockfile maintenance.
 - In `managed/dot_config/mise/config.toml`, the machine-wide mise config, which has no lockfile and
-  which CI never installs, write Python as a feature-release prefix such as `python = "3.14"`,
+  which CI never installs, write Python as a feature-release prefix such as `python = "3.15"`,
   Node.js as `lts`, and every other tool, including other runtimes, as `latest`. Projects pin their
   own runtime versions, so the machine-wide versions serve only directories without a pin.
 - Pin each external in `managed/.chezmoiexternal.toml` to a release tag and its `checksum.sha256`;
@@ -99,9 +106,6 @@ before you continue. Change this section through `engineering:ubiquitous-languag
   `private_dot_claude/settings.json.d/`, that holds overlays for one **Modify script**, unlike a
   drop-in directory, which the target's own tool reads. Aliases to avoid: settings.d, layer
   directory.
-- **Default overlay**: A repo-owned file, usually named `*.default.*`, that supplies missing
-  settings or an absent unstructured target without changing existing values. Aliases to avoid:
-  default file, fallback, sidecar.
 - **Removal overlay**: A repo-owned file such as `*.remove.toml` that deletes a live setting only
   when its key and value match a retired setting.
 - **Modify script**: A chezmoi `modify_` script or modify template that transforms existing
@@ -117,8 +121,6 @@ Relationships:
 
 - A **Modify script** applies one **Managed overlay**, or the overlays of one **Overlay directory**,
   to its live target file.
-- A **Modify script** may apply a **Default overlay** before a **Managed overlay**, so managed
-  values win while existing live values win over defaults.
 - The Codex and uv **Modify scripts** apply each **Removal overlay** independently to live TOML. A
   **Managed overlay** from any active source takes precedence over a removal.
 - A **Modify script** in the **Primary source** composes the **Managed overlays** of its **Overlay
