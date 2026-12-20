@@ -4,7 +4,7 @@ This is my set of personal dotfiles managed with [chezmoi](https://www.chezmoi.i
 explore them for inspiration.
 
 See the [navigation cheat sheet](docs/keybindings.html) and [keybinding guide](docs/keybindings.md)
-for Vim, Neovim, VS Code, Rex and tmux.
+for Vim, Neovim, VS Code, Zed, Rex and tmux.
 
 ## Set Up a New Mac
 
@@ -349,6 +349,25 @@ update-all-unattended --force
 # Unload the agent
 launchctl bootout "gui/$(id -u)/io.github.0xa3b.update-all"
 ```
+
+## Zed
+
+`chezmoi apply` merges the [Managed overlay](managed/dot_config/zed/settings.managed.jsonc.tmpl)
+into `~/.config/zed/settings.json` and replaces `~/.config/zed/keymap.json` with the
+[shared shortcuts for Zed](managed/dot_config/zed/private_keymap.json). Keep local preferences
+outside the keys in the overlay. Edit the keymap in the source directory.
+
+Zed installs missing extensions from the list at startup. To update one, open **Extensions**, choose
+**Install Another Version** from its menu and select a release at least 72 hours old. Zed
+[disables automatic updates](https://zed.dev/docs/reference/all-settings#auto-update-extensions) for
+each listed extension. The first install still takes the latest release. The setting does not cover
+extensions you add separately or tools an extension downloads.
+
+[Project settings](.zed/settings.json) enable additional formatters on save. Zed treats chezmoi
+templates and generated lockfiles as plain text. The extensionless Zsh files and yamllint config
+also use plain text because ShellCheck assumes Bash and Oxfmt needs a YAML suffix. In projects that
+use Oxlint, add `"oxlint"` alongside `"typescript-ls"` in the language's `language_servers` list to
+enable safe fixes on format.
 
 ## Neovim Plugins
 

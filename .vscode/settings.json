@@ -1,9 +1,4 @@
 {
-  "editor.codeActionsOnSave": {
-    "source.fixAll.oxc": "explicit"
-  },
-  "editor.rulers": [100],
-  "editor.wordWrapColumn": 100,
   "files.associations": {
     "**/.chezmoi.toml.tmpl": "toml",
     "**/.chezmoiignore.tmpl": "ignore",
@@ -44,7 +39,7 @@
     "**/dot_local/bin/executable_update-mise": "shellscript",
     "**/dot_local/bin/executable_update-nvim-plugins": "shellscript",
     "**/dot_local/bin/executable_update-vscode-extensions": "python",
-    "**/private_Code/User/modify_private_settings.json": "python",
+    "**/private_Code/User/modify_private_settings.json.tmpl": "python",
     "**/private_Code/User/settings.managed.jsonc.tmpl": "jsonc",
     "**/dot_gitconfig": "properties",
     "**/dot_gitconfig-personal": "properties",
@@ -68,11 +63,10 @@
     "**/LaunchAgents/*.plist.tmpl": "xml",
     ".shellcheckrc": "properties",
     "mise.lock": "toml",
-    "uv.lock": "toml"
+    "uv.lock": "toml",
+    "**/dot_config/zed/modify_private_settings.json.tmpl": "python",
+    "**/dot_config/zed/settings.managed.jsonc.tmpl": "jsonc"
   },
-  "files.insertFinalNewline": true,
-  "files.trimFinalNewlines": true,
-  "files.trimTrailingWhitespace": true,
   "oxc.fmt.configPath": ".oxfmtrc.json",
   "shellcheck.executablePath": "shellcheck",
   "shellcheck.ignorePatterns": {
@@ -84,49 +78,24 @@
   "shfmt.executablePath": "shfmt",
   "python.testing.pytestEnabled": true,
   "python.testing.pytestArgs": ["tests"],
-  "ruff.configurationPreference": "filesystemFirst",
-  "ruff.organizeImports": true,
   "stylua.disableVersionCheck": true,
-  "stylua.searchBinaryInPATH": false,
-  "[python]": {
-    "editor.codeActionsOnSave": {
-      "source.fixAll.ruff": "explicit",
-      "source.organizeImports.ruff": "explicit"
-    },
-    "editor.defaultFormatter": "charliermarsh.ruff",
-    "editor.formatOnSave": true
-  },
   "[shellscript]": {
     "editor.codeActionsOnSave": {
       "source.fixAll.shellcheck": "explicit"
     },
-    "editor.defaultFormatter": "mkhl.shfmt",
-    "editor.formatOnSave": true
-  },
-  "[lua]": {
-    "editor.defaultFormatter": "JohnnyMorganz.stylua",
     "editor.formatOnSave": true
   },
   "[json]": {
-    "editor.defaultFormatter": "oxc.oxc-vscode",
     "editor.formatOnSave": true
   },
   "[jsonc]": {
-    "editor.defaultFormatter": "oxc.oxc-vscode",
     "editor.formatOnSave": true
   },
   "[yaml]": {
-    "editor.defaultFormatter": "oxc.oxc-vscode",
     "editor.formatOnSave": true
   },
   "[toml]": {
-    "editor.defaultFormatter": "tombi-toml.tombi",
     "editor.formatOnSave": true
-  },
-  "[markdown]": {
-    "editor.defaultFormatter": "oxc.oxc-vscode",
-    "editor.formatOnSave": true,
-    "files.trimTrailingWhitespace": false
   },
   "[ignore]": {
     "editor.formatOnSave": false

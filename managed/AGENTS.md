@@ -52,17 +52,19 @@ Shared source-state rules for files under `managed/`.
 - [`dot_vimrc`](dot_vimrc) configures plain Vim as a basic editor with no plugins.
   [`dot_config/nvim`](dot_config/nvim) is a light terminal IDE. The
   [managed VS Code settings](<private_Library/private_Application Support/private_Code/User>)
-  configure the main editor, with Vim-style editing from the VS Code Vim extension.
-- Give a key the same meaning in all three editors. When you add or change a mapping in one editor,
-  make the matching change in the other two, or leave the key unmapped where the editor has no
-  equivalent feature.
+  configure the main editor. [Zed](dot_config/zed) uses its built-in Vim mode.
+- Give a key the same meaning across editors. Use native bindings where they match, and leave the
+  key unmapped where an editor has no equivalent feature.
 - Define the leader and each remap built only from Vim keys (such as `jj` to exit insert mode,
   clear-search, and open-line) in [`dot_config/vim/keymaps.vim`](dot_config/vim/keymaps.vim), which
-  Vim and Neovim both source. Because the VS Code Vim extension cannot read that file and runs
-  Neovim only for Ex commands, repeat each of those remaps in the VS Code settings.
+  Vim and Neovim both source. Mirror these remaps in VSCodeVim settings and the
+  [Zed keymap](dot_config/zed/private_keymap.json).
 - Keep each editor's implementation of a key and its host-only settings in its own configuration.
   Put Neovim plugin and language-server mappings under `dot_config/nvim`, not in
   `dot_config/vim/keymaps.vim`, and keep VS Code host settings (such as `vim.handleKeys` and
   extension affinity) in the VS Code settings.
-- When you change a formatter, a format-on-save default, or a language-server setting in
-  `dot_config/nvim` or in the managed VS Code settings, make the matching change in the other.
+- Keep formatters, format-on-save defaults and language servers aligned across Neovim, VS Code and
+  Zed. Keep shared whitespace rules in [EditorConfig](../.editorconfig).
+- Add Zed extensions to the list in the
+  [Managed overlay](dot_config/zed/settings.managed.jsonc.tmpl) so each extension gets the same
+  manual update policy.

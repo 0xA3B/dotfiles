@@ -38,7 +38,6 @@ extend-include = [
     "managed/dot_local/bin/executable_tmx",
     "managed/dot_local/bin/executable_update-vscode-extensions",
     "managed/modify_private_dot_npmrc",
-    "managed/private_Library/private_Application Support/private_Code/User/modify_private_settings.json",
 ]
 
 [tool.ruff.lint]
@@ -156,6 +155,7 @@ include = [
     "tests",
     "managed/.chezmoitemplates/modify_antigravity_settings.py",
     "managed/.chezmoitemplates/modify_claude_settings.py",
+    "managed/.chezmoitemplates/modify_editor_settings.py",
     "managed/.chezmoitemplates/modify_personal_settings.py",
     "managed/dot_config/uv/modify_uv.toml",
     "managed/private_dot_codex/modify_private_config.toml",
@@ -164,7 +164,6 @@ include = [
     "managed/dot_local/bin/executable_tmx",
     "managed/dot_local/bin/executable_update-vscode-extensions",
     "managed/modify_private_dot_npmrc",
-    "managed/private_Library/private_Application\\ Support/private_Code/User/modify_private_settings.json",
 ]
 
 [tool.uv]

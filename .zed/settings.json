@@ -1,0 +1,53 @@
+{
+  "file_types": {
+    "Python": [
+      "modify_private_dot_npmrc",
+      "modify_private_config.toml",
+      "modify_uv.toml",
+      "executable_dotfiles",
+      "executable_generate-completions",
+      "executable_tmx",
+      "executable_update-vscode-extensions"
+    ],
+    "Shell Script": [
+      "dot_bashrc",
+      "executable_claude-commit",
+      "executable_claude-statusline",
+      "executable_codex-commit",
+      "executable_opsvc",
+      "executable_update-all",
+      "executable_update-all-unattended",
+      "executable_update-brew",
+      "executable_update-mise",
+      "executable_update-nvim-plugins"
+    ],
+    "TOML": [],
+    "Plain Text": [
+      "*.tmpl",
+      "nvim-pack-lock.json",
+      "mise.lock",
+      "uv.lock",
+      "pnpm-lock.yaml",
+      "dot_zshrc",
+      "**/dot_config/zsh/completions/_*",
+      "**/dot_config/yamllint/config"
+    ]
+  },
+  "languages": {
+    "Shell Script": {
+      "format_on_save": "on"
+    },
+    "JSON": {
+      "format_on_save": "on"
+    },
+    "JSONC": {
+      "format_on_save": "on"
+    },
+    "TOML": {
+      "format_on_save": "on"
+    },
+    "YAML": {
+      "format_on_save": "on"
+    }
+  }
+}

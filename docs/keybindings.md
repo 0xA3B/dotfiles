@@ -115,14 +115,18 @@ group. Both wrap. An alternate belongs to the current window or group. Without a
 `Space b b` leaves the current file open. Keep `gt` and `gT` native. In Vim they change tab pages,
 which hold whole layouts.
 
+In [Zed](../managed/dot_config/zed/private_keymap.json), `Space [` and `Space ]` step through tabs
+in the active pane. `Space b b` switches to the alternate file and `Space Space` opens the tab
+switcher for that pane. `Ctrl+W v` splits right and `Ctrl+W s` splits down.
+
 ## Repeating navigation
 
 Choose the motion according to what you know about the destination.
 
 - **Scan until you recognize a file.** In Vim and Neovim on Mac, hold Option and tap `[` for the
   previous buffer or `]` for the next. This requires the terminal to send Alt in a form the editor
-  recognizes. In VS Code, hold `Cmd+Shift` instead to stay in the active group. In all three
-  editors, you can always tap Space before each bracket.
+  recognizes. In VS Code, hold `Cmd+Shift` instead to stay in the active group. In all four editors,
+  you can always tap Space before each bracket.
 - **Jump a known distance.** Type `3[b` to go back three buffers or `3]b` to go forward three. Vim
   and Neovim make a single buffer change. Three separate steps leave the intermediate file as the
   alternate.
@@ -144,10 +148,10 @@ enough use to warrant them.
 **Deferred.** The table describes the intended editing behavior. During the navigation trial, `di`
 and `da` still discard deleted text and `Y` still yanks the whole line.
 
-Vim, Neovim and VSCodeVim share the same keys for equivalent features. Plain Vim stays plugin-free.
-Where a feature is absent, leave its keys alone. For example, plain Vim keeps its native `[d` and
-`]d` commands. Reserve shared keys across projects. Check project mappings against both leaders,
-since both currently resolve to Space.
+Vim, Neovim, VSCodeVim and Zed share the same keys for equivalent features. Plain Vim stays
+plugin-free. Where a feature is absent, leave its keys alone. For example, plain Vim keeps its
+native `[d` and `]d` commands. Reserve shared keys across projects. Check project mappings against
+both leaders, since both currently resolve to Space.
 
 | Keys                                         | Meaning                                                          |
 | -------------------------------------------- | ---------------------------------------------------------------- |
