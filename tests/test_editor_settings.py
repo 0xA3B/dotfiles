@@ -1,4 +1,4 @@
-"""Apply the editor settings twice in an isolated home with real chezmoi."""
+"""Check editor settings across repeated applies and changes to a Managed overlay."""
 
 import json
 import shutil
@@ -30,10 +30,10 @@ def test_editor_settings_preserve_local_preferences(tmp_path: Path, editor: str)
     target.mkdir(parents=True)
     (source / directory / "settings.remove.jsonc").write_text('{"old":"dark"}')
     settings = target / "settings.json"
+    overlay = source / directory / "settings.managed.jsonc.tmpl"
     settings.write_text(
         '{"local": "→", "old":"dark", // keep this preference\n'
-        '"auto_update_extensions":{"html":true,"local":false},"vim_mode":false,'
-        '"languages":{"Python":{"language_servers":["basedpyright"]}},}'
+        '"example":{"local":true,"enabled":false,"servers":["old"]},}'
     )
     command = [
         "chezmoi",
@@ -59,18 +59,17 @@ def test_editor_settings_preserve_local_preferences(tmp_path: Path, editor: str)
     assert not (target / "settings.remove.jsonc").exists()
     assert not (target / "settings.managed.jsonc").exists()
     if editor == "zed":
-        assert result["vim_mode"] is True
-        assert result["auto_update_extensions"]["local"] is False
-        assert result["auto_install_extensions"]["catppuccin"] is True
-        assert result["auto_update_extensions"]["html"] is False
         for name in result["auto_install_extensions"]:
             assert result["auto_update_extensions"][name] is False
-        servers = result["languages"]["Python"]["language_servers"]
-        assert "ty" in servers
-        assert "ruff" in servers
-        assert "basedpyright" not in servers
         assert json.loads((target / "keymap.json").read_text())
-    else:
-        assert result["vim.leader"] == "<space>"
     subprocess.run(command, check=True)  # noqa: S603
     assert settings.read_text() == first
+
+    # Use a synthetic Managed overlay so the merge assertions survive changes to editor defaults.
+    overlay.write_text('{"example":{"enabled":true,"servers":["new"]}}')
+    subprocess.run(command, check=True)  # noqa: S603
+    assert json.loads(settings.read_text())["example"] == {
+        "local": True,
+        "enabled": True,
+        "servers": ["new"],
+    }
