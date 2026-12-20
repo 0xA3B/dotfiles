@@ -23,6 +23,7 @@ stylua = "latest"
 tombi = "latest"
 yamllint = "latest"
 
+# Keep `check`-suffixed tasks non-mutating.
 [tasks.check]
 depends = ["format:check", "lint", "typecheck", "test"]
 description = "Run the full local gate"

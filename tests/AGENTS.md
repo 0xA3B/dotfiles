@@ -1,8 +1,4 @@
-# Test Conventions
-
-## Scope
-
-These instructions apply when writing or reviewing tests under `tests`.
+# Test conventions
 
 ## Test seams
 
@@ -19,9 +15,9 @@ edges:
   installed name, without the `executable_` prefix, and run it as a subprocess with stub executables
   on `PATH`. When a missing stub could fall through to a real tool, limit `PATH` to the stubs and
   system directories.
-- **Behavior that depends on a real chezmoi or tmux:** drive the real tool. Request the
-  `require_chezmoi` fixture or call `support.skip_unless_ci`, so a missing tool skips the test
-  locally and fails it in CI.
+- **Behavior that depends on a real CI-installed tool (such as chezmoi, tmux, or Neovim):** drive
+  the real tool and request its `require_*` fixture from `conftest.py` (or call
+  `support.skip_unless_ci`), so a missing tool skips the test locally and fails it in CI.
 
 ## Assertions and fakes
 
@@ -37,6 +33,6 @@ edges:
 
 ## Helper coverage
 
-- Cover idempotency, invalid managed overlays, source-root containment, and diagnostics for new
+- Cover idempotency, invalid **Managed overlays**, source-root containment, and diagnostics for new
   helper behavior. Containment cases include absolute paths, parent traversal, and symlinks that
   escape the source root.

@@ -1,6 +1,9 @@
 ---
 default_install_hook_types: [pre-commit]
 
+# CI runs the `manual` stage via `mise run format:hygiene`. Hooks that run both at commit time and
+# in CI include `[pre-commit, manual]`; check-only hooks that should not run at commit time use
+# `[manual]` alone.
 repos:
   # Freeze revs to commits, so a moved tag cannot change the hook code. Renovate cannot convert a
   # tag rev to this format, but it keeps a frozen rev frozen when it updates it.
@@ -93,6 +96,8 @@ repos:
         types_or: [fish]
         stages: [pre-commit]
 
+      # Configure shfmt through .editorconfig only; passing parser/printer flags (-i, -ci, -s)
+      # causes shfmt to ignore .editorconfig.
       - id: format-sh
         name: format-sh
         entry: mise exec -- shfmt -w

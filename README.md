@@ -216,9 +216,8 @@ keys in the Codex app, so change the overlay instead. Unrelated keys such as `mo
 local values. The overlays also own the `current-workspace` network domain list, so each apply
 removes domains that only the live file lists.
 
-Claude Code and Codex use the
-[same review criteria](managed/AGENTS.md#claude-code-and-codex-permissions) with different triggers.
-Each combines `shared` with its own list in
+Claude Code and Codex use the [same review criteria](docs/agent-configuration.md#shared-permissions)
+with different triggers. Each combines `shared` with its own list in
 [allowed-domains.json](managed/.chezmoitemplates/agents/allowed-domains.json). Claude Code adds
 GitHub for server-side auto mode. Codex adds documentation hosts and leaves GitHub unlisted so
 scripts and mise downloads can trigger network review. Codex command rules also route package
