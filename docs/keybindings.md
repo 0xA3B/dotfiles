@@ -278,11 +278,14 @@ Trial each group independently. Start with navigation and leave shell and CLI se
    are gone, along with unprefixed Alt moves, automatic resizing and Alt+Tab overrides. Test with a
    fresh server to avoid bindings left behind by an older config.
 2. **Editing (deferred).** Keep [Vim](../managed/dot_vimrc),
-   [Neovim](../managed/dot_config/nvim/plugin) and VSCodeVim aligned. Retire the duplicate
+   [Neovim](../managed/dot_config/nvim/plugin), VSCodeVim and Zed aligned. Retire the duplicate
    `Space s g` in favor of `Space /`. Restore VSCodeVim Normal-mode `Ctrl+A` and `Ctrl+F` for
    increment and page forward. Restoring ordinary `di` and `da` updates the system clipboard on
    text-object deletes when the shared clipboard is enabled. Use `"_diw` to delete a word without
-   replacing the last yank. Change `Y` from `yy` to `y$` alongside the other register changes.
+   replacing the last yank. In [Zed](../managed/dot_config/zed/private_keymap.json), remove the
+   `d d` binding along with `d i` and `d a`. It only stops `dd` from waiting a second for those
+   sequences, and it drops counts, so `3dd` deletes one line. Change `Y` from `yy` to `y$` alongside
+   the other register changes.
 3. **Drafts (deferred).** Bind fish's `edit_command_buffer` and zsh's `edit-command-line`. Keep
    fish's `Ctrl+J` for forward-character and both shells' fzf shortcuts. Keep the
    [Claude Code external editor shortcuts](https://code.claude.com/docs/en/keybindings). For
