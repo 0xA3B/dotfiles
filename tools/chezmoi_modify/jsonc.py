@@ -12,6 +12,7 @@ lazy from collections.abc import Sequence
 from chezmoi_modify.diagnostics import MergeResult
 from chezmoi_modify.exceptions import ChezmoiModifyError
 from chezmoi_modify.policy import DEFAULT_POLICY, MergePolicy
+from chezmoi_modify.removal import check_unset_entry, unset_target
 
 
 def merge_jsonc_overlay(
@@ -25,7 +26,8 @@ def merge_jsonc_overlay(
 ) -> MergeResult:
     """Apply an authoritative JSONC object overlay to live JSONC text.
 
-    Removal overlays select nested keys and match arrays as a whole. A managed
+    Removal overlays select nested keys and match arrays as a whole. An
+    ``unset__<key>: true`` entry deletes ``<key>`` whatever its value. A managed
     setting always wins. Merged arrays retain live entries in order and append
     missing managed entries. Exact objects and arrays replace the live subtree.
 
@@ -40,7 +42,9 @@ def merge_jsonc_overlay(
 
     original_doc = deepcopy(live_doc)
     for label, text in removals:
-        _remove_matches(live_doc, _parse_jsonc_object(text, label, default_empty=True), managed_doc)
+        rule = _parse_jsonc_object(text, label, default_empty=True)
+        _validate_removal(rule, label)
+        _remove_matches(live_doc, rule, managed_doc)
     _merge_object(
         live_doc,
         managed_doc,
@@ -71,8 +75,21 @@ def compose_jsonc_overlays(overlays: Sequence[tuple[str, str]]) -> str:
     return json.dumps(composed)
 
 
+def _validate_removal(rule: dict[str, Any], label: str) -> None:
+    for key, value in rule.items():
+        if unset_target(key) is not None:
+            check_unset_entry(key, value, rule, label)
+        elif isinstance(value, dict):
+            _validate_removal(value, label)
+
+
 def _remove_matches(live: dict[str, Any], rule: dict[str, Any], managed: dict[str, Any]) -> None:
     for key, retired in rule.items():
+        target = unset_target(key)
+        if target is not None:
+            if target in live and target not in managed:
+                del live[target]
+            continue
         if key not in live:
             continue
         current = live[key]

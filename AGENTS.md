@@ -108,8 +108,8 @@ before you continue. Change this section through `engineering:ubiquitous-languag
   `private_dot_claude/settings.json.d/`, that holds overlays for one **Modify script**, unlike a
   drop-in directory, which the target's own tool reads. Aliases to avoid: settings.d, layer
   directory.
-- **Removal overlay**: A repo-owned file such as `*.remove.toml` that deletes a live setting only
-  when its key and value match a retired setting.
+- **Removal overlay**: A repo-owned file such as `*.remove.toml` that deletes a live setting when
+  its key and value match a retired setting, or, for an `unset__<key>` entry, whatever its value.
 - **Modify script**: A chezmoi `modify_` script or modify template that transforms existing
   target-file content instead of replacing the whole file. Aliases to avoid: merge script,
   transform.
