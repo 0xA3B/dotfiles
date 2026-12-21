@@ -67,9 +67,11 @@ Preserve these invariants:
 - Use the `mise.toml` task surface (`mise run`) for validation and formatting instead of raw tool
   commands. Run `mise run check` as the default full local gate, or the smallest relevant targeted
   task when narrowing validation.
-- When adding or renaming a source file whose final suffix does not identify its language, including
-  extensionless files and `.tmpl` sources, add an explicit `files.associations` entry in
-  `.vscode/settings.json`. In the same change, review `.editorconfig` and add the narrowest matching
+- When you add or rename a source file whose final suffix does not identify its language (including
+  extensionless files and `.tmpl` sources) and no existing pattern covers the file, add it to
+  `files.associations` in `.vscode/settings.json` and to `file_types` in `.zed/settings.json`,
+  mapping it to each editor's closest language. Skip an editor that has no such language, such as
+  Zed for `dot_vimrc`. In the same change, review `.editorconfig` and add the narrowest matching
   section when the applicable rules do not supply the formatter dialect or indentation.
 - Treat `AGENTS.md` as canonical agent guidance; sibling `CLAUDE.md` files must import `@AGENTS.md`
   and may add Claude-specific guidance only when it doesn't belong in `AGENTS.md`.

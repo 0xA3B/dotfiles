@@ -1,4 +1,4 @@
-{{- $extensions := list "catppuccin" "catppuccin-icons" "fish" "html" "lua" "oxc" "tombi" "toml" "tsgo" -}}
+{{- $extensions := include "dot_config/zed/extensions.managed.json" | fromJson -}}
 {
   // Include Zed's default HTML extension in the manual update policy.
   "auto_install_extensions": {
@@ -12,23 +12,31 @@
     {{- end }}
   },
 
-  "base_keymap": "VSCode",
+  "reveal_if_open": true,
+  "disable_ai": true,
+  "telemetry": { "diagnostics": false, "metrics": false, "anthropic_retention": false },
+  "base_keymap": "Zed",
   "vim_mode": true,
   "vim": { "use_system_clipboard": "always" },
   "which_key": { "enabled": true },
   "relative_line_numbers": "enabled",
   "vertical_scroll_margin": 10,
   "use_smartcase_search": true,
-  "theme": "Catppuccin Mocha",
-  "icon_theme": "Catppuccin Mocha",
+  "theme": { "mode": "system", "dark": "Catppuccin Mocha", "light": "Catppuccin Frappé" },
+  "icon_theme": { "mode": "system", "dark": "Catppuccin Mocha", "light": "Catppuccin Frappé" },
   "buffer_font_family": "FiraCode Nerd Font Mono",
-  "buffer_font_size": 14,
+  "buffer_font_size": 13,
   "terminal": { "font_family": "FiraCode Nerd Font Mono", "font_size": 13 },
   "minimap": { "show": "never" },
   "soft_wrap": "bounded",
   "preferred_line_length": 100,
   "wrap_guides": [100],
-  "file_types": { "TOML": ["mise.lock", "uv.lock"] },
+  "file_types": {
+    // The ssh-config extension claims every file named `config`, including Git's own.
+    "Git Config": ["**/.git/config"],
+    "Ruby": ["sieve", "siv"],
+    "TOML": ["mise.lock", "uv.lock"]
+  },
 
   "lsp": {
     "ty": {
@@ -74,6 +82,11 @@
       "format_on_save": "off"
     },
     "Go": { "format_on_save": "off" },
+    // Ruby, Starlark and XML only highlight Brewfiles, Sieve scripts, Codex rules and plist
+    // templates, so skip their language servers, which the extensions would otherwise download.
+    "Ruby": { "enable_language_server": false },
+    "Starlark": { "enable_language_server": false },
+    "XML": { "enable_language_server": false },
     // Keep Oxlint opt-in for projects that have a config. Run Oxfmt on PATH to
     // avoid the extension's separate npm install when a project lacks Oxfmt.
     {{- $scripts := list "JavaScript" "TypeScript" "TSX" }}

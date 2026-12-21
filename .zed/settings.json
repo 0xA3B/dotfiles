@@ -1,37 +1,44 @@
 {
   "file_types": {
+    "Git Config": ["**/dot_gitconfig*"],
+    "Git Ignore": ["**/.chezmoiignore.tmpl", "**/.chezmoiremove", "**/dot_config/git/ignore"],
+    "ini": ["**/dot_config/ghostty/config", "**/dot_npmrc.managed", ".shellcheckrc"],
+    "JSON": [
+      "**/private_dot_gemini/private_config/create_private_plugins.json.tmpl",
+      "**/private_dot_t3/private_userdata/settings.managed.json.tmpl"
+    ],
+    "JSONC": ["**/*.jsonc.tmpl"],
+    "Markdown": ["**/*.md.tmpl"],
     "Python": [
-      "modify_private_dot_npmrc",
-      "modify_private_config.toml",
-      "modify_uv.toml",
-      "executable_dotfiles",
-      "executable_generate-completions",
-      "executable_tmx",
-      "executable_update-vscode-extensions"
+      "**/modify_*",
+      "**/dot_local/bin/executable_dotfiles",
+      "**/dot_local/bin/executable_generate-completions",
+      "**/dot_local/bin/executable_tmx",
+      "**/dot_local/bin/executable_update-vscode-extensions"
     ],
+    "Ruby": ["**/dot_config/homebrew/Brewfile.tmpl"],
     "Shell Script": [
-      "dot_bashrc",
-      "executable_claude-commit",
-      "executable_claude-statusline",
-      "executable_codex-commit",
-      "executable_opsvc",
-      "executable_update-all",
-      "executable_update-all-unattended",
-      "executable_update-brew",
-      "executable_update-mise",
-      "executable_update-nvim-plugins"
-    ],
-    "TOML": [],
-    "Plain Text": [
-      "*.tmpl",
-      "nvim-pack-lock.json",
-      "mise.lock",
-      "uv.lock",
-      "pnpm-lock.yaml",
-      "dot_zshrc",
+      "**/*.sh.tmpl",
+      "**/dot_bashrc",
+      "**/dot_zshrc",
+      "**/dot_config/fish/themes/*.theme",
+      "**/dot_config/tmux/tmux.conf.tmpl",
       "**/dot_config/zsh/completions/_*",
-      "**/dot_config/yamllint/config"
-    ]
+      "**/dot_local/bin/executable_claude-commit",
+      "**/dot_local/bin/executable_claude-statusline",
+      "**/dot_local/bin/executable_codex-commit",
+      "**/dot_local/bin/executable_opsvc",
+      "**/dot_local/bin/executable_update-all",
+      "**/dot_local/bin/executable_update-all-unattended",
+      "**/dot_local/bin/executable_update-brew",
+      "**/dot_local/bin/executable_update-mise",
+      "**/dot_local/bin/executable_update-nvim-plugins"
+    ],
+    "SSH Config": ["**/private_dot_ssh/config.tmpl"],
+    "Starlark": ["**/private_dot_codex/rules/*.{rules,rules.tmpl}"],
+    "TOML": ["**/*.toml.tmpl"],
+    "XML": ["**/*.plist.tmpl"],
+    "YAML": ["**/dot_config/yamllint/config"]
   },
   "languages": {
     "Shell Script": {
