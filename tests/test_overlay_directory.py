@@ -195,10 +195,15 @@ _REPO = Path(__file__).resolve().parent.parent
 _MODIFY_BODIES = ("modify_claude_settings.py", "modify_antigravity_settings.py")
 
 
-def chezmoi_cat(
-    tmp_path: Path, repo: Path, target: Path, modify_body: str = "modify_claude_settings.py"
+def run_chezmoi(
+    tmp_path: Path,
+    repo: Path,
+    target: Path,
+    modify_body: str = "modify_claude_settings.py",
+    *,
+    apply: bool = False,
 ) -> subprocess.CompletedProcess[str]:
-    """Render a target through chezmoi with the repository's real tools and modify body."""
+    """Render with chezmoi cat, or write the target with chezmoi apply when requested."""
     (repo / "tools").symlink_to(_REPO / "tools")
     templates = repo / "managed/.chezmoitemplates"
     templates.mkdir(parents=True, exist_ok=True)
@@ -214,7 +219,7 @@ def chezmoi_cat(
             os.environ["CHEZMOI_CONFIG_FILE"],
             "--persistent-state",
             str(tmp_path / "state.boltdb"),
-            "cat",
+            *(["apply", "--force"] if apply else ["cat"]),
             str(target),
         ],
         capture_output=True,
@@ -238,7 +243,7 @@ def test_modify_script_applies_the_composed_overlays_to_the_live_file(
     write(work / OVERLAY_DIRECTORY / "50-work.jsonc", '{"deny": ["Bash(tool *)"]}\n')
     target = write(tmp_path / "home/.app/settings.json", '{"local": "→ kept", "theme": "light"}\n')
 
-    result = chezmoi_cat(tmp_path, repo, target, modify_body)
+    result = run_chezmoi(tmp_path, repo, target, modify_body)
 
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
@@ -264,7 +269,7 @@ def test_modify_script_keeps_the_live_text_when_only_array_order_differs(
     live = '{\n  "p": {"deny": ["Bash(tool *)", "Bash(sudo *)"]}\n}\n'
     target = write(tmp_path / "home/.app/settings.json", live)
 
-    result = chezmoi_cat(tmp_path, repo, target, modify_body)
+    result = run_chezmoi(tmp_path, repo, target, modify_body)
 
     assert result.returncode == 0, result.stderr
     assert result.stdout == live
@@ -279,9 +284,11 @@ def test_modify_script_fails_without_writing_when_an_overlay_is_missing(
     write(repo / "managed" / MODIFY_SCRIPT, f'{{{{- template "{modify_body}" . -}}}}\n')
     target = write(tmp_path / "home/.app/settings.json", '{"deny": ["Bash(tool *)"]}\n')
 
-    result = chezmoi_cat(tmp_path, repo, target, modify_body)
+    before = target.read_bytes()
+    result = run_chezmoi(tmp_path, repo, target, modify_body, apply=True)
 
     assert result.returncode != 0
+    assert target.read_bytes() == before
     assert "active source work has no checkout" in result.stderr
 
 
@@ -310,7 +317,7 @@ def test_uv_modify_script_composes_its_overlay_directory_into_the_live_config(
         'cache-dir = "/kept"\nold = "dark"\n',
     )
 
-    result = chezmoi_cat(tmp_path, repo, target)
+    result = run_chezmoi(tmp_path, repo, target)
 
     assert result.returncode == 0, result.stderr
     assert tomlkit.parse(result.stdout).unwrap() == {
@@ -379,7 +386,7 @@ def test_modify_script_retires_settings_without_adding_absent_ones(
     work = add_checkout(repo, "work")
     write(work / OVERLAY_DIRECTORY / "00.remove.jsonc", '{"old":true,"missing":1,"keep":true}')
     target = write(tmp_path / "home/.app/settings.json", '{"old":true}')
-    result = chezmoi_cat(tmp_path, repo, target)
+    result = run_chezmoi(tmp_path, repo, target)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {"keep": True}
 

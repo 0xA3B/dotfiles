@@ -161,20 +161,16 @@ def test_generate_shell_missing_binary_skips(capsys: pytest.CaptureFixture[str])
     assert "not found in PATH" in capsys.readouterr().err
 
 
-def test_generate_shell_discards_empty_output(config_home: Path) -> None:
-    entry = {"generator": ["sh", "-c", "true"]}
+@pytest.mark.parametrize("command", ["true", "echo partial; exit 1"], ids=["empty", "failed"])
+def test_generate_shell_preserves_previous_completion(config_home: Path, command: str) -> None:
+    entry = {"generator": ["sh", "-c", command]}
+    target = config_home / "fish/completions/tool.fish"
+    target.parent.mkdir(parents=True)
+    target.write_text("previous\n")
 
     assert gc.generate_shell("tool", entry, "fish") is False
-    completions_dir = config_home / "fish" / "completions"
-    assert list(completions_dir.iterdir()) == []
-
-
-def test_generate_shell_discards_failed_generator(config_home: Path) -> None:
-    entry = {"generator": ["sh", "-c", "echo partial; exit 1"]}
-
-    assert gc.generate_shell("tool", entry, "fish") is False
-    completions_dir = config_home / "fish" / "completions"
-    assert list(completions_dir.iterdir()) == []
+    assert target.read_text() == "previous\n"
+    assert list(target.parent.iterdir()) == [target]
 
 
 def test_main_generates_for_all_shells(config_home: Path) -> None:

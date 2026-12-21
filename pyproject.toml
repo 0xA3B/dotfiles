@@ -15,11 +15,14 @@ dev = [
     "pre-commit<5",
     "pytest<10",
     "pytest-mock<4",
+    "pytest-xdist<4",
     "ruff<1",
     "ty<2",
 ]
 
 [tool.pytest.ini_options]
+# Spread consecutive slow chezmoi cases across workers. Use -n 0 for serial debugging.
+addopts = "-n 4 --maxschedchunk=1"
 cache_dir = ".cache/pytest"
 pythonpath = ["tools"]
 testpaths = ["tests"]

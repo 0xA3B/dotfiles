@@ -414,37 +414,6 @@ def test_commit_wrapper_rejects_non_object_stream_event(
 
 
 @pytest.mark.parametrize(
-    ("script", "command", "agent_status"),
-    [
-        (_CODEX_COMMIT, "codex", 7),
-        (_CLAUDE_COMMIT, "claude", 8),
-    ],
-)
-def test_commit_wrapper_prefers_agent_status_when_renderer_also_fails(
-    fake_bin: Path,
-    tmp_path: Path,
-    script: Path,
-    command: str,
-    agent_status: int,
-) -> None:
-    write_fake_agent(
-        fake_bin,
-        command,
-        f"""
-        printf '{{malformed json\\n'
-        printf 'agent diagnostic\\n' >&2
-        exit {agent_status}
-        """,
-    )
-
-    result = run_wrapper(script, fake_bin, tmp_path)
-
-    assert result.returncode == agent_status
-    assert result.stdout == ""
-    assert "agent diagnostic" in result.stderr
-
-
-@pytest.mark.parametrize(
     ("script", "command", "agent_status", "invalid_event"),
     [
         (_CODEX_COMMIT, "codex", 7, "{malformed json"),
