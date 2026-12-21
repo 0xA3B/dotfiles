@@ -288,6 +288,65 @@ def test_independent_removals_keep_managed_json_keys(old: int) -> None:
     assert json.loads(result.text) == {"keep": None}
 
 
+@pytest.mark.parametrize(
+    ("live", "rule", "expected"),
+    [
+        ('{"x":"any","keep":1}', '{"unset__x":true}', '{"keep":1}'),
+        ('{"x":{"a":1}}', '{"unset__x":true}', "{}"),
+        ('{"x":[1]}', '{"unset__x":true}', "{}"),
+        ('{"m":{"x":2,"keep":1}}', '{"m":{"unset__x":true}}', '{"m":{"keep":1}}'),
+        ('{"m":{"x":2}}', '{"m":{"unset__x":true}}', "{}"),
+        ('{"keep":1}', '{"unset__x":true}', '{"keep":1}'),
+    ],
+    ids=["scalar", "object", "array", "nested", "nested-prune", "missing"],
+)
+def test_jsonc_unset_removals_delete_any_value(live: str, rule: str, expected: str) -> None:
+    rules = [("old", rule)]
+    result = merge_jsonc_overlay(live, "{}", removals=rules)
+    assert json.loads(result.text) == json.loads(expected)
+    assert merge_jsonc_overlay(result.text, "{}", removals=rules) == result
+
+
+@pytest.mark.parametrize(
+    ("live", "managed", "rule", "expected"),
+    [
+        ('{"x":{"b":2}}', '{"x":{"a":1}}', '{"unset__x":true}', {"x": {"a": 1, "b": 2}}),
+        (
+            '{"m":{"x":{"b":2}}}',
+            '{"m":{"x":{"a":1}}}',
+            '{"m":{"unset__x":true}}',
+            {"m": {"x": {"a": 1, "b": 2}}},
+        ),
+    ],
+    ids=["object", "nested"],
+)
+def test_jsonc_unset_removal_keeps_managed_key(
+    live: str, managed: str, rule: str, expected: dict[str, object]
+) -> None:
+    result = merge_jsonc_overlay(live, managed, removals=[("old", rule)])
+    assert json.loads(result.text) == expected
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        '{"unset__x":false}',
+        '{"unset__x":1}',
+        '{"unset__x":"x"}',
+        '{"unset__x":null}',
+        '{"m":{"unset__x":{}}}',
+        '{"x":1,"unset__x":true}',
+        '{"m":{"x":1,"unset__x":true}}',
+        '{"unset__":true}',
+    ],
+    ids=["false", "number", "string", "null", "nested-object", "both", "nested-both", "empty"],
+)
+def test_jsonc_invalid_unset_removal_names_the_overlay(rule: str) -> None:
+    label = "work:settings.json.d/old.remove.jsonc"
+    with pytest.raises(ChezmoiModifyError, match=rf"^{re.escape(label)}: unset__"):
+        merge_jsonc_overlay('{"x":1,"m":{"x":1}}', "{}", removals=[(label, rule)])
+
+
 def test_jsonc_exact_object_and_array_override_merge_defaults() -> None:
     live = '{"a":{"b":{"local":true}},"a.b":{"local":true},"other":[0],"ordered":["b","a"]}'
     managed = '{"a":{"b":{}},"a.b":{},"other":[1],"ordered":["a","b"]}'

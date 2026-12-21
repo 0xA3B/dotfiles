@@ -86,6 +86,74 @@ def test_unmatched_removals_leave_live_text_alone() -> None:
     assert merge_toml_overlay(live, "", removals=[("old", removed)]).text == live
 
 
+@pytest.mark.parametrize(
+    ("live", "removed", "expected"),
+    [
+        ('x = "any"\nkeep = 1\n', "unset__x = true", "keep = 1\n"),
+        ("keep = 1\n[x]\na = 1\n", "unset__x = true", "keep = 1\n"),
+        ("x = [1]\n", "unset__x = true", ""),
+        (
+            "[tool]\nold = {a = 1}\nkept = 2 # local\n",
+            "[tool]\nunset__old = true",
+            "[tool]\nkept = 2 # local\n",
+        ),
+        ("[tool]\nold = 1\n", "tool.unset__old = true", ""),
+        ("keep = 1\n", "unset__x = true", "keep = 1\n"),
+    ],
+    ids=["scalar", "table", "array", "nested", "nested-prune", "missing"],
+)
+def test_unset_removal_deletes_any_value(live: str, removed: str, expected: str) -> None:
+    removals = [("old.remove.toml", removed)]
+    result = merge_toml_overlay(live, "", removals=removals)
+    assert result.text == expected
+    assert merge_toml_overlay(result.text, "", removals=removals) == result
+
+
+def test_unset_removal_takes_precedence_over_nested_rules() -> None:
+    rules = [("child", "x.old = 1"), ("unset", "unset__x = true")]
+    assert merge_toml_overlay("x = {old = 1, keep = 2}\n", "", removals=rules).text == ""
+
+
+@pytest.mark.parametrize(
+    ("live", "managed", "removed", "expected"),
+    [
+        ("[x]\na = 0\nb = 2\n", "[x]\na = 1\n", "unset__x = true", {"x": {"a": 1, "b": 2}}),
+        (
+            "[tool.a]\nb = 2\n",
+            "[tool.a]\nc = 1\n",
+            "[tool]\nunset__a = true",
+            {"tool": {"a": {"b": 2, "c": 1}}},
+        ),
+    ],
+    ids=["table", "nested"],
+)
+def test_unset_removal_keeps_managed_key(
+    live: str, managed: str, removed: str, expected: dict[str, object]
+) -> None:
+    result = merge_toml_overlay(live, managed, removals=[("old", removed)])
+    assert tomllib.loads(result.text) == expected
+
+
+@pytest.mark.parametrize(
+    "removed",
+    [
+        "unset__x = false",
+        "unset__x = 1",
+        'unset__x = "x"',
+        "m.unset__x = {}",
+        "x = 1\nunset__x = true",
+        "[m]\nx = 1\nunset__x = true",
+        "m = {unset__x = true}",
+        "unset__ = true",
+    ],
+    ids=["false", "number", "string", "nested-table", "both", "nested-both", "inline", "empty"],
+)
+def test_invalid_unset_removal_names_the_overlay(removed: str) -> None:
+    label = "work:config.toml.d/old.remove.toml"
+    with pytest.raises(ChezmoiModifyError, match=rf"^{re.escape(label)}: unset__"):
+        merge_toml_overlay("x = 1\nm.x = 1\n", "", removals=[(label, removed)])
+
+
 @pytest.mark.parametrize("invalid", ["[invalid", "[a.b]\n[other]\n[a.c]\n"])
 def test_invalid_removal_names_the_overlay(invalid: str) -> None:
     label = "work:config.toml.d/old.remove.toml"

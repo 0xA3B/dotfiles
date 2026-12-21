@@ -207,6 +207,12 @@ overlay must match in full. If removing a nested key would make the remaining in
 another rule on the next apply, the script stops without writing. Choose either the whole table or
 its individual keys for removal.
 
+To delete a JSON, JSONC, or TOML setting whatever its live value, name it with an `unset__` prefix
+and the value `true`, such as `{"unset__advisorModel": true}` or `unset__old_key = true`. Nest the
+entry to select a nested key, as with value-matched entries, and in TOML use a standard table or
+dotted key rather than an inline table. A file can't hold both `x` and `unset__x` at the same level.
+npm Removal overlays always match the value.
+
 A removal never overrides a Managed overlay from any active source. File order only affects how
 Managed overlays compose.
 

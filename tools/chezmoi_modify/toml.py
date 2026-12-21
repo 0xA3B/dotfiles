@@ -14,9 +14,12 @@ from tomlkit.items import AoT, Array, InlineTable, Item, Key, Table
 from chezmoi_modify.diagnostics import Diagnostic, MergeResult
 from chezmoi_modify.exceptions import ChezmoiModifyError
 from chezmoi_modify.policy import DEFAULT_POLICY, MergePolicy
+from chezmoi_modify.removal import check_unset_entry, unset_target
 
 type _IdentityConfig = Mapping[str, tuple[str, ...]]
 type _IdentityPathConfig = dict[tuple[str, ...], tuple[str, ...]]
+# Stands in for an unset__ Removal overlay entry, which matches any live value.
+_UNSET = object()
 # A TOML document or one of its standard tables, the containers that overlays merge into.
 type _TomlTable = Container | Table
 
@@ -31,7 +34,8 @@ def merge_toml_overlay(
 ) -> MergeResult:
     """Apply an authoritative TOML overlay to live TOML text.
 
-    Each (label, text) Removal overlay matches exact live values. Standard tables
+    Each (label, text) Removal overlay matches exact live values, except that an
+    ``unset__<key> = true`` entry deletes ``<key>`` whatever its value. Standard tables
     select nested keys. Arrays and inline tables match as a whole. Raise
     ChezmoiModifyError if a deletion would create a match on the next apply.
     Managed settings always win, regardless of the removal file's position.
@@ -64,6 +68,7 @@ def merge_toml_overlay(
         except (ChezmoiModifyError, TOMLKitError) as error:
             msg = f"{label}: {error}"
             raise ChezmoiModifyError(msg) from error
+        _validate_removal(removed, label)
         rules.append(removed)
 
     try:
@@ -97,7 +102,11 @@ def _remove_matches(
     by_key: dict[str, list[object]] = {}
     for rule in rules:
         for key, value in rule.items():
-            by_key.setdefault(str(key), []).append(value)
+            target = unset_target(str(key))
+            if target is None:
+                by_key.setdefault(str(key), []).append(value)
+            else:
+                by_key.setdefault(target, []).append(_UNSET)
 
     for key, candidates in by_key.items():
         if key not in live:
@@ -108,8 +117,11 @@ def _remove_matches(
             policy.paths.get(key_path) == "exact" or not _is_mergeable_table(owned)
         ):
             continue
+        if owned is None and _UNSET in candidates:
+            del live[key]
+            continue
         current = live[key]
-        whole = [v for v in candidates if not _is_mergeable_table(v)]
+        whole = [v for v in candidates if v is not _UNSET and not _is_mergeable_table(v)]
         if owned is None and any(_same_toml_value(current, v) for v in whole):
             del live[key]
             continue
@@ -138,6 +150,22 @@ def _remove_matches(
         if owned is None and key in live and any(_same_toml_value(live[key], v) for v in whole):
             msg = f"overlapping TOML removals would delete {key} on the next apply"
             raise ChezmoiModifyError(msg)
+
+
+def _validate_removal(
+    table: _TomlTable | InlineTable | OutOfOrderTableProxy, label: str, *, inline: bool = False
+) -> None:
+    """Check unset__ entries. Inline tables match as a whole, so they cannot hold one."""
+    for key, value in table.items():
+        name = str(key)
+        if unset_target(name) is not None:
+            if inline:
+                msg = f"{label}: {name} needs a dotted key or standard table, not an inline table"
+                raise ChezmoiModifyError(msg)
+            plain = value.unwrap() if isinstance(value, Item) else value
+            check_unset_entry(name, plain, table, label)
+        elif isinstance(value, Table | InlineTable | OutOfOrderTableProxy):
+            _validate_removal(value, label, inline=inline or isinstance(value, InlineTable))
 
 
 def _as_inline_table(table: Table) -> InlineTable:
