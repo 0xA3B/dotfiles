@@ -387,17 +387,21 @@ into `~/.config/zed/settings.json` and replaces `~/.config/zed/keymap.json` with
 outside the keys in the overlay. Edit the keymap in the source directory. To retire a setting, see
 [Modify Scripts and Overlays](#modify-scripts-and-overlays).
 
-Zed installs missing extensions from the list at startup. To update one, open **Extensions**, choose
-**Install Another Version** from its menu and select a release at least 72 hours old. Zed
+Zed installs missing extensions from
+[`extensions.managed.json`](managed/dot_config/zed/extensions.managed.json) at startup. To update
+one, open **Extensions**, choose **Install Another Version** from its menu and select a release at
+least 72 hours old. Zed
 [disables automatic updates](https://zed.dev/docs/reference/all-settings#auto-update-extensions) for
 each listed extension. The first install still takes the latest release. The setting does not cover
 extensions you add separately or tools an extension downloads.
 
-[Project settings](.zed/settings.json) enable additional formatters on save. Zed treats chezmoi
-templates and generated lockfiles as plain text. The extensionless Zsh files and yamllint config
-also use plain text because ShellCheck assumes Bash and Oxfmt needs a YAML suffix. In projects that
-use Oxlint, add `"oxlint"` alongside `"typescript-ls"` in the language's `language_servers` list to
-enable safe fixes on format.
+[Project settings](.zed/settings.json) enable additional formatters on save and map the same files
+as `files.associations` in [`.vscode/settings.json`](.vscode/settings.json), each to Zed's closest
+language. Oxfmt refuses chezmoi templates and the extensionless yamllint config, and Tombi refuses
+TOML templates, so format on save leaves those files unchanged. ShellCheck lints the extensionless
+Zsh files as Bash and reports a few style notes. In projects that use Oxlint, add `"oxlint"`
+alongside `"typescript-ls"` in the language's `language_servers` list to enable safe fixes on
+format.
 
 ## Neovim Plugins
 

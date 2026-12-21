@@ -65,6 +65,6 @@ Shared source-state rules for files under `managed/`.
   extension affinity) in the VS Code settings.
 - Keep formatters, format-on-save defaults and language servers aligned across Neovim, VS Code and
   Zed. Keep shared whitespace rules in [EditorConfig](../.editorconfig).
-- Add Zed extensions to the list in the
-  [Managed overlay](dot_config/zed/settings.managed.jsonc.tmpl) so each extension gets the same
-  manual update policy.
+- Add Zed extensions to [`extensions.managed.json`](dot_config/zed/extensions.managed.json), which
+  the [Managed overlay](dot_config/zed/settings.managed.jsonc.tmpl) reads, so each extension gets
+  the same manual update policy.

@@ -41,14 +41,20 @@ yamllint = "latest"
 oxfmt = "latest"
 prettier = "latest"
 "npm:ntn" = "latest"
-# Language servers and parser tooling for Neovim, which finds them on PATH. VS Code extensions
-# bundle their own copies.
+# Language servers and parser tooling for Neovim and Zed, which find them on PATH instead of
+# downloading their own. VS Code extensions bundle their own copies.
 ty = "latest"
 ruff = "latest"
 oxlint = "latest"
 lua-language-server = "latest"
 tree-sitter = "latest"
 "go:golang.org/x/tools/gopls" = "latest"
+"github:docker/docker-language-server" = "latest"
+"github:terror/just-lsp" = "latest"
 "npm:bash-language-server" = "latest"
+"npm:dockerfile-language-server-nodejs" = "latest"
+# Provides vscode-json-language-server, which Zed runs for JSON and JSONC files.
+"npm:vscode-langservers-extracted" = "latest"
+"npm:yaml-language-server" = "latest"
 # TypeScript 7 serves the language server through `tsc --lsp`.
 "npm:typescript" = "latest"
