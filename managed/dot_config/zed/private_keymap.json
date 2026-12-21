@@ -15,6 +15,7 @@
       "space n": "buffer_search::Dismiss",
       "space o": "vim::InsertEmptyLineBelow",
       "space shift-o": "vim::InsertEmptyLineAbove",
+      "d d": ["workspace::SendKeystrokes", "shift-v d"],
       "d i": ["workspace::SendKeystrokes", "\" _ d i"],
       "d a": ["workspace::SendKeystrokes", "\" _ d a"],
       "space e": "project_panel::ToggleFocus",
