@@ -1,0 +1,129 @@
+---
+name: Update Neovim plugins
+
+on:
+  schedule:
+    # Start after Renovate's Saturday lockfile maintenance window ends at 10 AM Eastern.
+    - cron: "23 15 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: update-nvim-plugins
+
+env:
+  LOCKFILE: managed/dot_config/nvim/nvim-pack-lock.json
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      lockfile: ${{ steps.pin.outputs.lockfile }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        with:
+          version: 2026.12.8
+          install: false
+          cache: false
+
+      - name: Install Neovim and the Tree-sitter CLI
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: mise use --global neovim@latest tree-sitter@latest
+
+      # Script mode reads the locked specs without loading init.lua or plugin code.
+      # Capture the candidate before the next step runs the updated plugins.
+      - name: Pin revisions past the cooldown
+        id: pin
+        run: |
+          mkdir -p ~/.config
+          cp -R managed/dot_config/{vim,nvim} ~/.config/
+          nvim -l - <<'LUA'
+          local config = vim.fn.stdpath("config")
+          dofile(config .. "/plugin/pack.lua")
+          -- A failed clone can disappear from vim.pack.get(). Require every original pin.
+          local lock = vim.json.decode(table.concat(vim.fn.readfile(vim.env.LOCKFILE), "\n"))
+          vim.g.pack_plugins = vim.tbl_keys(lock.plugins)
+          vim.cmd.PackPin()
+          LUA
+          candidate=~/.config/nvim/nvim-pack-lock.json
+          if ! cmp -s "$LOCKFILE" "$candidate"; then
+            encoded=$(base64 -w 0 "$candidate")
+            echo "lockfile=$encoded" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sync plugins and load every configured parser
+        if: steps.pin.outputs.lockfile != ''
+        working-directory: ${{ runner.temp }}
+        run: |
+          tree-sitter --version
+          sh "$GITHUB_WORKSPACE/managed/dot_local/bin/executable_update-nvim-plugins" --sync
+          # Startup errors can leave a zero exit status. v:errmsg also records suppressed errors.
+          nvim --headless -c 'lua
+            assert(not vim.fn.execute("messages"):match("\nE%d+:"), "Neovim startup error")
+            for _, lang in ipairs(vim.g.treesitter_parsers) do
+              assert(vim.treesitter.language.add(lang), lang)
+            end
+            vim.cmd.qa()' -c cquit
+
+  publish:
+    needs: update
+    if: needs.update.outputs.lockfile != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: autobot
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Accept only revision changes on the tested base
+        env:
+          CANDIDATE: ${{ needs.update.outputs.lockfile }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf '%s' "$CANDIDATE" | base64 --decode > "$LOCKFILE"
+          git show "HEAD:$LOCKFILE" | jq -e --slurpfile new "$LOCKFILE" '
+            def metadata: del(.plugins[].rev);
+            ($new | length == 1) and
+            (metadata == ($new[0] | metadata)) and
+            all($new[0].plugins[]; .rev | test("^[0-9a-f]{40}$"))
+          '
+
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        with:
+          client-id: ${{ vars.AUTOBOT_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOBOT_PRIVATE_KEY }}
+          repositories: ${{ github.repository }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        id: pr
+        with:
+          token: ${{ steps.app.outputs.token }}
+          branch: autobot/nvim-plugins
+          add-paths: ${{ env.LOCKFILE }}
+          sign-commits: true
+          commit-message: "chore(nvim): refresh plugin lockfile"
+          title: "chore(nvim): refresh plugin lockfile"
+          body: |
+            Update Neovim plugins to the newest revisions past the three-day cooldown.
+            The workflow synced the plugins and loaded the configured Tree-sitter parsers.
+
+      - name: Squash after required checks pass
+        if: steps.pr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ steps.pr.outputs.pull-request-number }}
+          HEAD_SHA: ${{ steps.pr.outputs.pull-request-head-sha }}
+        run: gh pr merge "$PR" --auto --squash --match-head-commit "$HEAD_SHA"
