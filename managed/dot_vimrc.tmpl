@@ -1,4 +1,4 @@
-" vim: set filetype=vim :
+{{- /* vim: set filetype=vim : */ -}}
 " Plain Vim: a basic editor with no plugins. Neovim (~/.config/nvim) is the plugin-based setup.
 
 " Appearance
@@ -8,9 +8,10 @@ set background=dark
 if has('termguicolors')
   set termguicolors
 endif
-" Vim 9.2 ships Catppuccin (Mocha on a dark background). Older Vims fall back to a built-in theme.
+" Vim 9.2 ships Catppuccin (Mocha on a dark background), and chezmoi installs Tokyo Night in
+" ~/.vim/colors. If the theme is missing, fall back to a built-in one.
 try
-  colorscheme catppuccin
+  colorscheme {{ (index .themes .color_theme).vim }}
 catch /^Vim\%((\a\+)\)\=:E185/
   silent! colorscheme habamax
 endtry

@@ -88,7 +88,7 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "bash ~/.local/bin/claude-statusline{{ with .statusLineLabel }} {{ . }}{{ end }}",
+    "command": "CLAUDE_STATUSLINE_MUTED='{{ (index .themes .color_theme).claude_statusline_muted }}' bash ~/.local/bin/claude-statusline{{ with .statusLineLabel }} {{ . }}{{ end }}",
     "refreshInterval": 60,
     "hideVimModeIndicator": true
   },

@@ -1,9 +1,9 @@
-# vim: set filetype=dosini :
+{{- /* vim: set filetype=dosini : */ -}}
 font-family = "FiraCode Nerd Font Mono"
 font-size = 14
 font-feature = +calt, +liga, +dlig
 
-theme = "Catppuccin Mocha"
+theme = {{ (index .themes .color_theme).ghostty | quote }}
 
 clipboard-trim-trailing-spaces = true
 

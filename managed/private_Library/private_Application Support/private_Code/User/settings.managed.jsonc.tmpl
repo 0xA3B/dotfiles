@@ -1,3 +1,4 @@
+{{- $theme := (index .themes .color_theme).vscode -}}
 {
   // The editor Modify script renders this overlay before merging it into live settings.
   // Core editor behavior
@@ -21,10 +22,11 @@
   "terminal.integrated.suggest.enabled": false,
 
   // Workbench appearance
-  "workbench.colorTheme": "Catppuccin Mocha",
+  "workbench.colorTheme": "{{ $theme.dark }}",
+  // Tokyo Night has no icon theme, so every color theme uses the Catppuccin icons.
   "workbench.iconTheme": "catppuccin-mocha",
-  "workbench.preferredDarkColorTheme": "Catppuccin Mocha",
-  "workbench.preferredLightColorTheme": "Catppuccin Frappé",
+  "workbench.preferredDarkColorTheme": "{{ $theme.dark }}",
+  "workbench.preferredLightColorTheme": "{{ $theme.light }}",
   "workbench.secondarySideBar.defaultVisibility": "hidden",
   "workbench.startupEditor": "none",
 

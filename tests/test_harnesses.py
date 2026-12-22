@@ -51,6 +51,7 @@ def home(empty_home: Path) -> Path:
     """Copy agent targets, excluding unrelated actions and external downloads."""
     source = empty_home.parent / "managed"
     for name in (
+        ".chezmoidata",
         ".chezmoitemplates",
         "private_dot_claude",
         "private_dot_claude-personal",

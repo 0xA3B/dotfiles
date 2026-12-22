@@ -64,6 +64,7 @@ end
 
 local plugins = {
   { src = gh("catppuccin/nvim"), name = "catppuccin" },
+  gh("folke/tokyonight.nvim"),
   { src = gh("nvim-treesitter/nvim-treesitter"), version = "main" },
   gh("neovim/nvim-lspconfig"),
   gh("stevearc/conform.nvim"),
@@ -83,7 +84,10 @@ end, plugins)
 -- `chezmoi apply` runs has no UI to answer a prompt.
 vim.pack.add(plugins, { confirm = false })
 
-vim.cmd.colorscheme("catppuccin-mocha")
+-- chezmoi renders lua/color_theme.lua for the machine's theme. The plugin update workflow copies this
+-- directory without rendering it, so fall back when the file is missing.
+local has_theme, color_theme = pcall(require, "color_theme")
+vim.cmd.colorscheme(has_theme and color_theme or "catppuccin-mocha")
 
 vim.api.nvim_create_autocmd("TextYankPost", {
   group = group,

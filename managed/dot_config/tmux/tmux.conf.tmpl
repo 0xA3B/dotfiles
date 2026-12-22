@@ -2,9 +2,6 @@
 # Based on zen tmux configuration
 # https://dreamsofcode.io/blog/zen-tmux-configuration
 
-# Set catppuccin theme to either latte, frappe, macchiato or mocha
-set -g @catppuccin_flavor "mocha"
-
 # Enable 24-bit color support
 set-option -sa terminal-overrides ",xterm*:Tc"
 set-option -gw xterm-keys on
@@ -95,5 +92,5 @@ bind-key -T copy-mode-vi y send-keys -X copy-pipe-and-cancel
 ## Reload tmux config
 bind R source-file ~/.config/tmux/tmux.conf \; display-message "Tmux config reloaded!"
 
-# Load the catppuccin theme, installed by .chezmoiexternal.toml (keep this line at the very bottom of tmux.conf)
-run '~/.config/tmux/plugins/catppuccin/tmux/catppuccin.tmux'
+# Load the color theme (keep this line at the very bottom of tmux.conf)
+source-file ~/.config/tmux/themes/{{ .color_theme }}.conf

@@ -1,13 +1,15 @@
 {
   "file_types": {
+    "Fish": ["**/*.fish.tmpl"],
     "Git Config": ["**/dot_gitconfig*"],
     "Git Ignore": ["**/.chezmoiignore.tmpl", "**/.chezmoiremove", "**/dot_config/git/ignore"],
-    "ini": ["**/dot_config/ghostty/config", "**/dot_npmrc.managed", ".shellcheckrc"],
+    "ini": ["**/dot_config/ghostty/config.tmpl", "**/dot_npmrc.managed", ".shellcheckrc"],
     "JSON": [
       "**/private_dot_gemini/private_config/create_private_plugins.json.tmpl",
       "**/private_dot_t3/private_userdata/settings.managed.json.tmpl"
     ],
     "JSONC": ["**/*.jsonc.tmpl"],
+    "Lua": ["**/*.lua.tmpl"],
     "Markdown": ["**/*.md.tmpl"],
     "Python": [
       "**/modify_*",
@@ -19,9 +21,11 @@
     "Ruby": ["**/dot_config/homebrew/Brewfile.tmpl"],
     "Shell Script": [
       "**/*.sh.tmpl",
+      "**/*.zsh.tmpl",
       "**/dot_bashrc",
       "**/dot_zshrc",
       "**/dot_config/fish/themes/*.theme",
+      "**/dot_config/tmux/themes/*.conf",
       "**/dot_config/tmux/tmux.conf.tmpl",
       "**/dot_config/zsh/completions/_*",
       "**/dot_local/bin/executable_claude-commit",

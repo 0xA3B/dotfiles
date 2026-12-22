@@ -1,0 +1,13 @@
+{{- /* vim: set filetype=fish : */ -}}
+{{- $theme := index .themes .color_theme -}}
+# Name the machine's color theme for the tools that shell startup configures. The color_theme value
+# in the chezmoi config selects it.
+if status is-interactive
+    # Load fish's own theme from themes/ in each session instead of saving it to universal variables,
+    # which fish keeps in the untracked fish_variables file. fish_config recommends this over
+    # `fish_config theme save`. zsh has no equivalent setting.
+    fish_config theme choose "{{ $theme.fish }}"
+    set -gx BAT_THEME "{{ $theme.bat }}"
+    set -gx GLOW_STYLE "{{ $theme.glow }}"
+    set -g vivid_theme "{{ $theme.vivid }}"
+end

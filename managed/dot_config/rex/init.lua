@@ -41,16 +41,18 @@ local function enable_remote_control(ctx)
   end
 end
 
--- Import once from the command palette. Rex assigns each imported theme a local ID.
+local color_theme = require("color_theme")
+
+-- Import once per color theme from the command palette. Rex assigns each imported theme a local ID.
 rex.action({
   name = "apply_my_settings",
   title = "Apply My Rex Settings",
-  description = "Enable Remote Control for tmx, import Catppuccin Mocha and set Fira Code.",
-  keywords = "setup bootstrap remote control tmx catppuccin mocha fira code",
+  description = "Enable Remote Control for tmx, import " .. color_theme .. " and set Fira Code.",
+  keywords = "setup bootstrap remote control tmx color theme fira code",
   run = function(ctx)
     enable_remote_control(ctx)
     rex.client.queue("client.theme.import", {
-      path = "/Applications/Ghostty.app/Contents/Resources/ghostty/themes/Catppuccin Mocha",
+      path = "/Applications/Ghostty.app/Contents/Resources/ghostty/themes/" .. color_theme,
     })
     rex.client.queue(
       "client.setting.terminal.typography.font",

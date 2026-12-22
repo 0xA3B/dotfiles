@@ -24,7 +24,7 @@ indent_size = 4
 [managed/**/modify_private_settings.json.tmpl]
 indent_size = 4
 
-[*.fish]
+[*.{fish,fish.tmpl}]
 indent_size = 4
 
 [*.{sh,sh.tmpl}]
@@ -36,7 +36,7 @@ shell_variant = bash
 [*.bash]
 shell_variant = bash
 
-[*.zsh]
+[*.{zsh,zsh.tmpl}]
 shell_variant = zsh
 
 [*.{md,markdown,md.tmpl}]

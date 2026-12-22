@@ -22,9 +22,10 @@
 # ANSI colors
 ESC=$'\033'
 RESET=$'\033[0m'
-# Low-emphasis text: Catppuccin Mocha Overlay 2 (#9399b2), which stays readable
-# next to the pastel colors, unlike the terminal's faint (SGR 2) rendering
-MUTED=$'\033[38;2;147;153;178m'
+# Low-emphasis text: a color that stays readable next to the pastel colors, unlike
+# the terminal's faint (SGR 2) rendering. The statusLine setting passes the color
+# theme's value as "R;G;B"; the default is Catppuccin Mocha Overlay 2 (#9399b2)
+MUTED="${ESC}[38;2;${CLAUDE_STATUSLINE_MUTED:-147;153;178}m"
 YELLOW=$'\033[33m'
 RED=$'\033[31m'
 BLUE=$'\033[34m'

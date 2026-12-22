@@ -5,3 +5,8 @@ set -eu
 brew update
 brew upgrade --no-ask
 brew cleanup
+
+# bat fails on a theme cache that another bat version built. Without a cache, its next run builds one.
+if command -v bat >/dev/null 2>&1; then
+  bat cache --clear
+fi

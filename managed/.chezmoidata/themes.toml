@@ -1,0 +1,57 @@
+# The color theme of a machine whose chezmoi config sets no color_theme. `chezmoi init` asks for one
+# and records it under [data] in that config, which overrides this default.
+color_theme = "catppuccin"
+
+# The name each tool gives a theme. To add a theme, add a table with the same keys, a tmux theme at
+# ~/.config/tmux/themes/<theme>.conf and a choice in .chezmoi.toml.tmpl. Theme files that a tool
+# doesn't ship come from this source or from .chezmoiexternal.toml.tmpl.
+[themes.catppuccin]
+# Antigravity has no Catppuccin; use Ghostty's palette.
+antigravity = "terminal"
+bat = "Catppuccin Mocha"
+# Overlay 2 (#9399b2)
+claude_statusline_muted = "147;153;178"
+fish = "Catppuccin Mocha"
+# Rex imports the same file.
+ghostty = "Catppuccin Mocha"
+glow = "$HOME/.config/glow/themes/catppuccin-mocha.json"
+nvim = "catppuccin-mocha"
+t3 = "catppuccin-mocha"
+vim = "catppuccin"
+vivid = "catppuccin-mocha"
+vscode = { dark = "Catppuccin Mocha", light = "Catppuccin Frappé" }
+zed = { dark = "Catppuccin Mocha", light = "Catppuccin Frappé" }
+
+# The app colors are the ones ChatGPT's own preset of the same name uses.
+[themes.catppuccin.codex]
+tui = "catppuccin-mocha"
+code = "catppuccin"
+accent = "#cba6f7"
+ink = "#cdd6f4"
+surface = "#1e1e2e"
+diff_added = "#a6e3a1"
+diff_removed = "#f38ba8"
+
+[themes.tokyo-night]
+antigravity = "tokyo night"
+bat = "Tokyo Night"
+# #9aa5ce
+claude_statusline_muted = "154;165;206"
+fish = "Tokyo Night"
+ghostty = "TokyoNight Night"
+glow = "tokyo-night"
+nvim = "tokyonight-night"
+t3 = "tokyo-night"
+vim = "tokyonight-night"
+vivid = "tokyonight-night"
+vscode = { dark = "Tokyo Night", light = "Tokyo Night Storm" }
+zed = { dark = "Tokyo Night", light = "Tokyo Night Storm" }
+
+[themes.tokyo-night.codex]
+tui = "tokyo-night"
+code = "tokyo-night"
+accent = "#3d59a1"
+ink = "#a9b1d6"
+surface = "#1a1b26"
+diff_added = "#449dab"
+diff_removed = "#914c54"

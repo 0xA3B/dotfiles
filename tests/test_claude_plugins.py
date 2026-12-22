@@ -128,8 +128,8 @@ def test_installs_only_enabled_plugins_for_the_personal_account(
 def test_renders_the_managed_settings_without_a_live_claude_account(
     home: Path, claude: Path
 ) -> None:
-    templates = ".chezmoitemplates"
-    shutil.copytree(REPO / "managed" / templates, home / "source" / templates, dirs_exist_ok=True)
+    for name in (".chezmoidata", ".chezmoitemplates"):
+        shutil.copytree(REPO / "managed" / name, home / "source" / name, dirs_exist_ok=True)
     result = chezmoi(home)
     assert result.returncode == 0, result.stderr
     assert "plugin install " in claude.read_text()
@@ -240,7 +240,7 @@ def test_real_claude_repairs_an_empty_cache_and_keeps_marketplace_updates_enable
     monkeypatch.delenv("CLAUDE_CONFIG_DIR")
     (machine / ".claude.json").write_text("{}\n")
     (machine / "tools").symlink_to(REPO / "tools")
-    for directory in (".chezmoitemplates", "private_dot_claude"):
+    for directory in (".chezmoidata", ".chezmoitemplates", "private_dot_claude"):
         shutil.copytree(REPO / "managed" / directory, source / directory, dirs_exist_ok=True)
     shutil.copy(REPO / "managed/.chezmoiignore.tmpl", source)
     cache = machine / ".claude/plugins/cache"

@@ -71,8 +71,8 @@ Preserve these invariants:
   extensionless files and `.tmpl` sources) and no existing pattern covers the file, add it to
   `files.associations` in `.vscode/settings.json` and to `file_types` in `.zed/settings.json`,
   mapping it to each editor's closest language. Skip an editor that has no such language, such as
-  Zed for `dot_vimrc`. In the same change, review `.editorconfig` and add the narrowest matching
-  section when the applicable rules do not supply the formatter dialect or indentation.
+  Zed for `dot_vimrc.tmpl`. In the same change, review `.editorconfig` and add the narrowest
+  matching section when the applicable rules do not supply the formatter dialect or indentation.
 - Treat `AGENTS.md` as canonical agent guidance; sibling `CLAUDE.md` files must import `@AGENTS.md`
   and may add Claude-specific guidance only when it doesn't belong in `AGENTS.md`.
 - Use file-relative targets for Markdown links. Use repository-root-relative paths in prose and code
@@ -92,8 +92,8 @@ Apply `engineering:dependency-policy`, with these additions:
   which CI never installs, write Python as a feature-release prefix such as `python = "3.15"`,
   Node.js as `lts`, and every other tool, including other runtimes, as `latest`. Projects pin their
   own runtime versions, so the machine-wide versions serve only directories without a pin.
-- Pin each external in `managed/.chezmoiexternal.toml` to a release tag and its `checksum.sha256`;
-  Renovate does not track them.
+- Pin each external in `managed/.chezmoiexternal.toml.tmpl` to a release tag and its
+  `checksum.sha256`; Renovate does not track them.
 
 ## Ubiquitous language
 

@@ -1,0 +1,9 @@
+{{- /* vim: set filetype=zsh : */ -}}
+{{- $theme := index .themes .color_theme -}}
+# Name the machine's color theme for the tools that shell startup configures. The color_theme value
+# in the chezmoi config selects it.
+if [[ -o interactive ]]; then
+  export BAT_THEME="{{ $theme.bat }}"
+  export GLOW_STYLE="{{ $theme.glow }}"
+  vivid_theme="{{ $theme.vivid }}"
+fi
