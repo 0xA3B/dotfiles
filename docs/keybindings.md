@@ -91,10 +91,10 @@ Nerd Font on both Macs. In dark mode, open the command palette in a local Rex se
 matches the machine's [color theme](../README.md#color-theme) and sets FiraCode Nerd Font Mono at 13
 pt with font smoothing off.
 
-The command also enables **Remote Control** so `tmx` can switch sessions. This lets other Rex
-clients perform actions in the Mac app. Rex exposes no action for this switch, so the command writes
-the Mac app's `rex.client.remoteControl` preference with `defaults`. Reloading the config leaves
-your preferences alone.
+The command also enables **Remote Control** so `tmx` can switch sessions. Enabling **Remote
+Control** lets other Rex clients perform actions in the Mac app. Rex exposes no action for this
+switch, so the command writes the Mac app's `rex.client.remoteControl` preference with `defaults`.
+Reloading the config leaves your preferences alone.
 
 If you already have the theme and font, turn on **Remote Control** directly in
 [Settings > General > Client Info](https://www.superlogical.com/rex/docs/reference/mac-settings) to

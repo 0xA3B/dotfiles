@@ -70,6 +70,22 @@ def test_the_low_emphasis_color_follows_the_environment() -> None:
     assert "\x1b[38;2;1;2;3m5h\x1b[0m" in result.stdout
 
 
+def test_the_low_emphasis_color_has_a_default() -> None:
+    limits = {"rate_limits": {"five_hour": {"used_percentage": 10}}}
+    environment = {k: v for k, v in os.environ.items() if k != "CLAUDE_STATUSLINE_MUTED"}
+
+    result = subprocess.run(  # noqa: S603
+        ["bash", str(_SCRIPT)],  # noqa: S607
+        input=json.dumps(limits),
+        capture_output=True,
+        text=True,
+        check=True,
+        env=environment,
+    )
+
+    assert re.search(r"\x1b\[38;2;\d+;\d+;\d+m5h\x1b\[0m", result.stdout)
+
+
 def test_the_model_shows_its_display_name_and_effort(tmp_path: Path) -> None:
     first, *_ = status_line(
         tmp_path,

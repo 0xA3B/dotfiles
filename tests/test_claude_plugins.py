@@ -240,7 +240,7 @@ def test_real_claude_repairs_an_empty_cache_and_keeps_marketplace_updates_enable
     monkeypatch.delenv("CLAUDE_CONFIG_DIR")
     (machine / ".claude.json").write_text("{}\n")
     (machine / "tools").symlink_to(REPO / "tools")
-    for directory in (".chezmoitemplates", "private_dot_claude"):
+    for directory in (".chezmoidata", ".chezmoitemplates", "private_dot_claude"):
         shutil.copytree(REPO / "managed" / directory, source / directory, dirs_exist_ok=True)
     shutil.copy(REPO / "managed/.chezmoiignore.tmpl", source)
     cache = machine / ".claude/plugins/cache"

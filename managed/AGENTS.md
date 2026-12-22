@@ -17,8 +17,6 @@ Shared source-state rules for files under `managed/`.
   from configs as `(index .themes .color_theme).<tool>`. When a config is code that a formatter or
   linter checks, keep the config plain and put the theme name in a small template beside it, as
   [`color_theme.lua.tmpl`](dot_config/nvim/lua/color_theme.lua.tmpl) does for Neovim.
-- When you add a tool with a color theme, set a value for every theme. When you add a theme, also
-  add it to the choices in [`.chezmoi.toml.tmpl`](.chezmoi.toml.tmpl).
 
 ## Shell conventions
 

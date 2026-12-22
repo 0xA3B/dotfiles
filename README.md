@@ -117,17 +117,20 @@ To switch themes:
    color_theme = "tokyo-night"
    ```
 
-2. Run `chezmoi apply`. If you use a Secondary source, run `dotfiles apply` instead.
+2. If you use a Secondary source, run `dotfiles apply`. Otherwise run `chezmoi apply`.
 3. Reload the programs that read their theme only at startup:
    - Open a new shell, and restart Neovim, Vim and any open coding agent sessions.
    - In Ghostty, reload the configuration with `Cmd+Shift+,`.
    - Restart the tmux server. Reloading its config leaves parts of the previous theme behind.
-   - In Rex, choose **Reload Config**. The first time you use a theme, run **Apply My Rex Settings**
-     from the command palette, which imports it. After that, select the imported theme in Rex.
+   - In Rex, choose **Reload Config**. If you have not used the theme in Rex before, switch to dark
+     mode and run **Apply My Rex Settings** from the command palette in a local session to import
+     the theme. Otherwise, select the imported theme in **Settings > Themes > Dark Mode**.
+   - If `bat` warns about an unknown theme, run `bat cache --clear`. `bat` then builds a new cache.
 
 VS Code and Zed pick up the change on their own. T3 Code also switches on its own, once for each
 change of `color_theme`. If you then choose another theme in T3 Code, later applies keep your
-choice.
+choice. A theme that you import into T3 Code with the ID `catppuccin-mocha` or `tokyo-night`
+replaces the managed theme with that ID.
 
 Tokyo Night has no icon theme, so VS Code and Zed use the Catppuccin icons with both themes. In
 light mode, the Codex app uses Catppuccin because it has no light Tokyo Night theme.
