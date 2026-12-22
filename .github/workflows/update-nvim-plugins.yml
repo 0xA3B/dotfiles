@@ -3,8 +3,8 @@ name: Update Neovim plugins
 
 on:
   schedule:
-    # Start after Renovate's Saturday lockfile maintenance window ends at 10 AM Eastern.
-    - cron: "23 15 * * 6"
+    - cron: "0 9 * * 6"
+      timezone: "America/New_York"
   workflow_dispatch:
 
 permissions:
