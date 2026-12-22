@@ -1,6 +1,7 @@
 # Themes and UI
 catppuccin.catppuccin-vsc
 catppuccin.catppuccin-vsc-icons
+enkia.tokyo-night
 
 # Editor behavior
 editorconfig.editorconfig

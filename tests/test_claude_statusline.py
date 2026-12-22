@@ -1,6 +1,7 @@
 """The Claude Code status line script, run with bash on status line JSON."""
 
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -52,6 +53,21 @@ def test_a_label_argument_leads_the_first_line(tmp_path: Path, label: str, icon:
     first, *_ = status_line(tmp_path, {}, label)
 
     assert first == f"{icon} {label} in {FOLDER} proj via {MODEL} Opus 5.5"
+
+
+def test_the_low_emphasis_color_follows_the_environment() -> None:
+    limits = {"rate_limits": {"five_hour": {"used_percentage": 10}}}
+
+    result = subprocess.run(  # noqa: S603
+        ["bash", str(_SCRIPT)],  # noqa: S607
+        input=json.dumps(limits),
+        capture_output=True,
+        text=True,
+        check=True,
+        env=os.environ | {"CLAUDE_STATUSLINE_MUTED": "1;2;3"},
+    )
+
+    assert "\x1b[38;2;1;2;3m5h\x1b[0m" in result.stdout
 
 
 def test_the_model_shows_its_display_name_and_effort(tmp_path: Path) -> None:
@@ -127,15 +143,15 @@ def test_a_gateway_spend_limit_shows_beside_the_cost(tmp_path: Path) -> None:
 
 @pytest.mark.usefixtures("require_chezmoi")
 @pytest.mark.parametrize(
-    ("overlay", "work_machine", "command"),
+    ("overlay", "work_machine", "label"),
     [
-        ("private_dot_claude", False, "bash ~/.local/bin/claude-statusline"),
-        ("private_dot_claude", True, "bash ~/.local/bin/claude-statusline work"),
-        ("private_dot_claude-personal", True, "bash ~/.local/bin/claude-statusline personal"),
+        ("private_dot_claude", False, ""),
+        ("private_dot_claude", True, " work"),
+        ("private_dot_claude-personal", True, " personal"),
     ],
 )
 def test_core_labels_the_status_line_only_on_work_machines(
-    tmp_path: Path, overlay: str, *, work_machine: bool, command: str
+    tmp_path: Path, overlay: str, *, work_machine: bool, label: str
 ) -> None:
     template = _ROOT / "managed" / overlay / "settings.json.d/10-core.jsonc.tmpl"
     config = tmp_path / "chezmoi.toml"
@@ -158,4 +174,4 @@ def test_core_labels_the_status_line_only_on_work_machines(
         check=True,
     ).stdout
 
-    assert f'"command": "{command}"' in rendered
+    assert f' bash ~/.local/bin/claude-statusline{label}",' in rendered

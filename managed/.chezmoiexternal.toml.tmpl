@@ -1,0 +1,29 @@
+{{- /* vim: set filetype=toml : */ -}}
+# Update the version in the URL and the checksum together.
+[".config/tmux/plugins/catppuccin/tmux"]
+type = "archive"
+url = "https://github.com/catppuccin/tmux/archive/refs/tags/v2.3.1.tar.gz"
+checksum.sha256 = "104c794a99336c75a1c4d52e03a1316732ddee3c615aa3bd2e80bb30f77183df"
+exact = true
+stripComponents = 1
+
+# Tokyo Night for the tools that don't ship it. Install the files whatever theme is selected, so
+# switching needs no download. Update the version and the checksum together.
+{{- $version := "4.14.1" }}
+{{- $checksum := "5fc8b8fd3bc34f1843e6b4d504e2e4d178ad5dae88e5e5613649db333663d567" }}
+{{- $files := dict
+  ".codex/themes/tokyo-night.tmTheme" "sublime/tokyonight_night.tmTheme"
+  ".config/bat/themes/Tokyo Night.tmTheme" "sublime/tokyonight_night.tmTheme"
+  ".config/fish/themes/Tokyo Night.theme" "fish_themes/tokyonight_night.theme"
+  ".config/tmux/themes/tokyo-night.conf" "tmux/tokyonight_night.tmux"
+  ".vim/colors/tokyonight-night.vim" "vim/colors/tokyonight-night.vim"
+}}
+{{- range $target, $path := $files }}
+
+[{{ $target | quote }}]
+type = "archive-file"
+url = "https://github.com/folke/tokyonight.nvim/archive/refs/tags/v{{ $version }}.tar.gz"
+checksum.sha256 = {{ $checksum | quote }}
+stripComponents = 1
+path = {{ printf "extras/%s" $path | quote }}
+{{- end }}

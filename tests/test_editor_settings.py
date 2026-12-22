@@ -23,7 +23,8 @@ def test_editor_settings_preserve_local_preferences(tmp_path: Path, editor: str)
 
     (tmp_path / "tools").symlink_to(REPO / "tools")
     shutil.copytree(REPO / "managed" / directory, source / directory)
-    shutil.copytree(REPO / "managed/.chezmoitemplates", source / ".chezmoitemplates")
+    for name in (".chezmoidata", ".chezmoitemplates"):
+        shutil.copytree(REPO / "managed" / name, source / name)
     shutil.copy(REPO / "managed/.chezmoiignore.tmpl", source)
     config = tmp_path / "chezmoi.toml"
     config.write_text("[data]\nwork_machine = false\n")

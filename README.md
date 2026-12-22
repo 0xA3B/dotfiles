@@ -101,6 +101,37 @@ state for the system.
 The root `.chezmoiroot` file points chezmoi at `managed/`, keeping managed dotfiles separate from
 project-local test, lint, and package-manager configuration.
 
+## Color Theme
+
+Each machine uses one color theme, `catppuccin` or `tokyo-night`. `chezmoi init` asks which one and
+records it as `color_theme` in the machine's chezmoi config. A machine without the setting uses the
+default in [`themes.toml`](managed/.chezmoidata/themes.toml), which also lists the theme name that
+each tool receives.
+
+To switch themes:
+
+1. Run `chezmoi edit-config` and set `color_theme` under `[data]`:
+
+   ```toml
+   [data]
+   color_theme = "tokyo-night"
+   ```
+
+2. Run `chezmoi apply`. If you use a Secondary source, run `dotfiles apply` instead.
+3. Reload the programs that read their theme only at startup:
+   - Open a new shell, and restart Neovim, Vim and any open coding agent sessions.
+   - In Ghostty, reload the configuration with `Cmd+Shift+,`.
+   - Restart the tmux server. Reloading its config leaves parts of the previous theme behind.
+   - In Rex, choose **Reload Config**. The first time you use a theme, run **Apply My Rex Settings**
+     from the command palette, which imports it. After that, select the imported theme in Rex.
+
+VS Code and Zed pick up the change on their own. T3 Code also switches on its own, once for each
+change of `color_theme`. If you then choose another theme in T3 Code, later applies keep your
+choice.
+
+Tokyo Night has no icon theme, so VS Code and Zed use the Catppuccin icons with both themes. In
+light mode, the Codex app uses Catppuccin because it has no light Tokyo Night theme.
+
 ## Apply Secondary Sources
 
 A machine can also apply secondary sources: separate, private chezmoi source repositories checked

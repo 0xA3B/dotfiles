@@ -10,3 +10,5 @@
 .config/nvim/lua/kickstart/plugins/indent_line.lua
 .config/nvim/lua/kickstart/plugins/lint.lua
 .config/nvim/lua/kickstart/plugins/neo-tree.lua
+.config/fish/conf.d/45-glow.fish
+.config/zsh/conf.d/45-glow.zsh

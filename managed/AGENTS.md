@@ -11,6 +11,15 @@ Shared source-state rules for files under `managed/`.
   directory. With `.chezmoiroot`, `CHEZMOI_SOURCE_DIR` resolves to `managed/`, so the repository
   root is its parent.
 
+## Color themes
+
+- Name each tool's color theme in [`.chezmoidata/themes.toml`](.chezmoidata/themes.toml) and read it
+  from configs as `(index .themes .color_theme).<tool>`. When a config is code that a formatter or
+  linter checks, keep the config plain and put the theme name in a small template beside it, as
+  [`color_theme.lua.tmpl`](dot_config/nvim/lua/color_theme.lua.tmpl) does for Neovim.
+- When you add a tool with a color theme, set a value for every theme. When you add a theme, also
+  add it to the choices in [`.chezmoi.toml.tmpl`](.chezmoi.toml.tmpl).
+
 ## Shell conventions
 
 - [`dot_config/fish`](dot_config/fish) is the canonical shell configuration. Implement shared
@@ -49,7 +58,7 @@ Shared source-state rules for files under `managed/`.
 
 ## Editor conventions
 
-- [`dot_vimrc`](dot_vimrc) configures plain Vim as a basic editor with no plugins.
+- [`dot_vimrc.tmpl`](dot_vimrc.tmpl) configures plain Vim as a basic editor with no plugins.
   [`dot_config/nvim`](dot_config/nvim) is a light terminal IDE. The
   [managed VS Code settings](<private_Library/private_Application Support/private_Code/User>)
   configure the main editor. [Zed](dot_config/zed) uses its built-in Vim mode.

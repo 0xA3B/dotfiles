@@ -87,8 +87,9 @@ differently.
 The [Brewfile](../managed/dot_config/homebrew/Brewfile.tmpl) installs Rex, Ghostty and Fira Code
 Nerd Font on both Macs. In dark mode, open the command palette in a local Rex session and run
 **Apply My Rex Settings** once. The
-[Lua action](https://www.superlogical.com/rex/docs/customize/actions) imports Ghostty's Catppuccin
-Mocha theme and sets FiraCode Nerd Font Mono at 13 pt with font smoothing off.
+[Lua action](https://www.superlogical.com/rex/docs/customize/actions) imports the Ghostty theme that
+matches the machine's [color theme](../README.md#color-theme) and sets FiraCode Nerd Font Mono at 13
+pt with font smoothing off.
 
 The command also enables **Remote Control** so `tmx` can switch sessions. This lets other Rex
 clients perform actions in the Mac app. Rex exposes no action for this switch, so the command writes
@@ -217,8 +218,8 @@ Option. Leave text fields, browser previews, menus and permission dialogs under 
 | T3 Code outside terminals      | `Cmd+[` / `Cmd+]`              | Back / forward in history      |
 | T3 Code outside terminals      | `Cmd+K`                        | Command palette                |
 
-The [Ghostty configuration](../managed/dot_config/ghostty/config) leaves `Ctrl+Cmd` with `h j k l`
-unbound. Those aliases remain an option for a later trial. In
+The [Ghostty configuration](../managed/dot_config/ghostty/config.tmpl) leaves `Ctrl+Cmd` with
+`h j k l` unbound. Those aliases remain an option for a later trial. In
 [T3 Code](https://github.com/pingdotgg/t3code/blob/main/packages/shared/src/keybindings.ts), the
 same split shortcuts control diff and dictation outside a terminal. Keep those focus conditions. In
 VS Code, the mappings for `Space [`, `Space ]`, `[b`, `]b` and `Ctrl+W` sequences apply in VSCodeVim
@@ -277,7 +278,7 @@ Trial each group independently. Start with navigation and leave shell and CLI se
    available. Release Control after the tmux prefix. The old prefixed `Ctrl+P` and `Ctrl+N` aliases
    are gone, along with unprefixed Alt moves, automatic resizing and Alt+Tab overrides. Test with a
    fresh server to avoid bindings left behind by an older config.
-2. **Editing (deferred).** Keep [Vim](../managed/dot_vimrc),
+2. **Editing (deferred).** Keep [Vim](../managed/dot_vimrc.tmpl),
    [Neovim](../managed/dot_config/nvim/plugin), VSCodeVim and Zed aligned. Retire the duplicate
    `Space s g` in favor of `Space /`. Restore VSCodeVim Normal-mode `Ctrl+A` and `Ctrl+F` for
    increment and page forward. Restoring ordinary `di` and `da` updates the system clipboard on

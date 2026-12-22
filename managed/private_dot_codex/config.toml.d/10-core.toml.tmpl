@@ -30,6 +30,7 @@ max_concurrent_threads_per_session = 9
 enabled = true
 
 [tui]
+theme = {{ (index .themes .color_theme).codex.tui | quote }}
 status_line = [
     "model-with-reasoning",
     "git-branch",
@@ -117,8 +118,10 @@ purpose. Return only the commit message.
 """
 
 ambient-suggestions-enabled = false
+{{- $theme := (index .themes .color_theme).codex }}
+# Tokyo Night has no light variant in the app, so light mode always uses Catppuccin.
 appearanceLightCodeThemeId = "catppuccin"
-appearanceDarkCodeThemeId = "catppuccin"
+appearanceDarkCodeThemeId = {{ $theme.code | quote }}
 codeFontSize = 12
 composerEnterBehavior = "cmdAlways"
 reviewDelivery = "inline"
@@ -135,6 +138,16 @@ composer-predictions-enabled = true
 
 [desktop.appearanceLightChromeTheme.fonts]
 code = '"FiraCode Nerd Font Mono"'
+
+[desktop.appearanceDarkChromeTheme]
+accent = {{ $theme.accent | quote }}
+accentSource = "custom"
+ink = {{ $theme.ink | quote }}
+surface = {{ $theme.surface | quote }}
+
+[desktop.appearanceDarkChromeTheme.semanticColors]
+diffAdded = {{ $theme.diff_added | quote }}
+diffRemoved = {{ $theme.diff_removed | quote }}
 
 [desktop.appearanceDarkChromeTheme.fonts]
 code = '"FiraCode Nerd Font Mono"'

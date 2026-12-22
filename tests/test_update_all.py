@@ -8,7 +8,7 @@ import pytest
 
 _BIN_DIR = Path(__file__).resolve().parent.parent / "managed" / "dot_local" / "bin"
 _SHIMS = ("update-all", "update-brew", "update-mise")
-_TOOLS = ("brew", "mise", "uv", "code", "update-vscode-extensions")
+_TOOLS = ("bat", "brew", "mise", "uv", "code", "update-vscode-extensions")
 
 
 @pytest.fixture
@@ -71,6 +71,7 @@ def test_update_all_runs_the_work_hook_before_every_update(bin_dir: Path, tmp_pa
         "brew update",
         "brew upgrade --no-ask",
         "brew cleanup",
+        "bat cache --clear",
         "mise upgrade --global",
         "mise reshim",
         "uv tool upgrade --all",
@@ -97,6 +98,15 @@ def test_update_all_skips_a_step_whose_tool_is_missing(
     assert result.returncode == 0, result.stderr
     assert f"{tool} not found; skipping" in result.stderr
     assert skipped_call not in calls
+
+
+def test_update_all_updates_homebrew_without_bat(bin_dir: Path, tmp_path: Path) -> None:
+    (bin_dir / "bat").unlink()
+
+    result, calls = run_update_all(bin_dir, tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert "brew cleanup" in calls
 
 
 def test_update_all_says_nothing_about_an_absent_work_hook(bin_dir: Path, tmp_path: Path) -> None:

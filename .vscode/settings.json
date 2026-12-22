@@ -1,10 +1,13 @@
 {
   "files.associations": {
+    "**/*.fish.tmpl": "fish",
     "**/*.jsonc.tmpl": "jsonc",
+    "**/*.lua.tmpl": "lua",
     "**/*.md.tmpl": "markdown",
     "**/*.plist.tmpl": "xml",
     "**/*.sh.tmpl": "shellscript",
     "**/*.toml.tmpl": "toml",
+    "**/*.zsh.tmpl": "shellscript",
     "**/modify_*": "python",
     "**/.chezmoiignore.tmpl": "ignore",
     "**/.chezmoiremove": "ignore",
@@ -12,12 +15,13 @@
     "**/dot_bashrc": "shellscript",
     "**/dot_gitconfig*": "properties",
     "**/dot_npmrc.managed": "properties",
-    "**/dot_vimrc": "Vimscript",
+    "**/dot_vimrc.tmpl": "Vimscript",
     "**/dot_zshrc": "shellscript",
     "**/dot_config/fish/themes/*.theme": "shellscript",
-    "**/dot_config/ghostty/config": "properties",
+    "**/dot_config/ghostty/config.tmpl": "properties",
     "**/dot_config/git/ignore": "ignore",
     "**/dot_config/homebrew/Brewfile.tmpl": "ruby",
+    "**/dot_config/tmux/themes/*.conf": "shellscript",
     "**/dot_config/tmux/tmux.conf.tmpl": "shellscript",
     "**/dot_config/yamllint/config": "yaml",
     "**/dot_config/zsh/completions/_*": "shellscript",
@@ -45,6 +49,8 @@
   "shellcheck.executablePath": "shellcheck",
   "shellcheck.ignorePatterns": {
     "**/*.zsh": true,
+    "**/*.zsh.tmpl": true,
+    "**/dot_config/tmux/themes/*.conf": true,
     "**/dot_config/tmux/tmux.conf.tmpl": true,
     "**/dot_config/zsh/completions/_*": true,
     "**/dot_zshrc": true
