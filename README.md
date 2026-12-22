@@ -415,10 +415,16 @@ format.
 Neovim plugin. When an apply changes the lockfile, `chezmoi apply` checks out the revisions it names
 and rebuilds the Tree-sitter parsers; run `update-nvim-plugins --sync` to do the same by hand.
 
-To update the plugins, run `update-nvim-plugins` from any directory. It moves each plugin to its
-newest commit that is at least three days old, rebuilds the parsers, and copies the lockfile into
-the chezmoi source directory for you to review and commit. `update-all` skips the Neovim plugins,
-because each update changes a tracked file.
+Every Saturday, the [Update Neovim plugins](.github/workflows/update-nvim-plugins.yml) workflow pins
+each plugin to its newest commit that is at least three days old. When revisions change, the
+workflow checks the plugins and parsers, then opens or updates one pull request that squash-merges
+after the required checks pass. To run it sooner, select **Actions** > **Update Neovim plugins** >
+**Run workflow** on `main`.
+
+To update the plugins locally, run `update-nvim-plugins` from any directory. It applies the same
+three-day cooldown, rebuilds the parsers, and copies the lockfile into the chezmoi source directory
+for you to review and commit. `update-all` skips the Neovim plugins, because each update changes a
+tracked file.
 
 ## License
 
