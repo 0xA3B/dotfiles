@@ -1,0 +1,4 @@
+// Claude Code retired advisor mode; delete its model setting whatever value it holds.
+{
+  "unset__advisorModel": true
+}

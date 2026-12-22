@@ -4,7 +4,6 @@
   // Model choices. Use flags such as --model for a one-off session; slash commands write to the
   // live file, and the next apply overwrites it.
   "model": "opus",
-  "advisorModel": "fable",
   "effortLevel": "high",
   "teammateDefaultModel": "opus",
   "modelSettings": {
