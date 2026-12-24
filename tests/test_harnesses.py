@@ -151,6 +151,19 @@ def test_instructions_follow_the_account_and_harness(home: Path, *, work: bool) 
             assert target.stat().st_mode & 0o077 == 0
 
 
+def test_work_apply_removes_personal_services_from_default_claude_account(home: Path) -> None:
+    rules = home / ".claude/rules"
+    apply(home, ".claude/rules")
+    personal = rules / "personal-services.md"
+    assert personal.is_file()
+    local = rules / "local.md"
+    local.write_text("local rule\n")
+
+    apply(home, ".claude/rules", work=True)
+    assert not personal.exists()
+    assert local.read_text() == "local rule\n"
+
+
 def test_codex_command_decisions(home: Path) -> None:
     """Check the final decision across rendered rules, including overlaps and wrappers."""
     if CODEX_CLI is None:

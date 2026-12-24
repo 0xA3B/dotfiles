@@ -1,29 +1,17 @@
 {{- template "agents/user.md" . }}
 ## Command execution
 
-- Before each Bash command, a SessionStart hook applies mise's environment for the command's
-  starting directory, so run mise-managed tools directly. Edits to mise config take effect on the
-  next command. After a `cd` inside the same command line, run tools with `mise exec --`. The hook
-  skips untrusted mise configs without a warning. If a tool resolves to an unexpected version, check
-  `mise trust --show`, and ask the user before trusting a config. Changes to shell configuration or
-  the launching environment reach the Bash tool only in a new session.
-- The sandbox blocks commit signing, SSH remotes, and the credentials or system services that
-  `opsvc`, `aws`, and `codex` need. When a Bash call runs a Git commit, rebase, merge, cherry-pick,
-  revert, tag, am, fetch, pull, push, clone, ls-remote, or submodule command, a `gh pr checkout` or
-  `gh repo clone`, or any `opsvc`, `aws`, or `codex` command, set `dangerouslyDisableSandbox: true`
-  on the call. For other Git and `gh` commands, leave `dangerouslyDisableSandbox` unset.
-- The sandbox also blocks writes to `.git/config`, and a Git command that writes it can apply part
-  of its change before it fails with `could not lock config file`. When a Bash call creates a branch
-  that tracks a remote branch, such as `git switch -c <branch> origin/main`, or renames, deletes, or
-  sets the upstream of a branch, set `dangerouslyDisableSandbox: true` on the call. If such a
-  command already ran sandboxed, check `git branch --show-current` and `git status` before you
-  continue.
-- If Git fails with `Permission denied (publickey)`, `Host key verification failed`,
-  `1Password: Operation not permitted`, or a `sandbox proxy` error, or any tool fails with
-  `x509: OSStatus -26276`, the call ran inside the sandbox. Rerun it with
-  `dangerouslyDisableSandbox: true` instead of diagnosing the tool.
-- Inside the sandbox, `diff` fails with `Operation not permitted` when an input is a process
-  substitution (`<(…)`) or `-`. Write each input to a file under `$TMPDIR` and diff the files.
-- Commands outside the sandbox expand `$TMPDIR` to a different directory than sandboxed commands do.
-  To hand a file between the two, write it under the working directory in a Git-ignored location
-  instead of `$TMPDIR`.
+- Each Bash call sources `claude-env.bash`, which applies mise for the starting directory and
+  suppresses mise diagnostics. Run mise-managed tools directly. After a `cd` in the same call, use
+  `mise exec --`. If a version is unexpected, check `mise trust --show`. Changes to the launching
+  environment take effect in a new session.
+- Run commands covered by `sandbox.excludedCommands` in separate Bash calls, including signing, SSH,
+  credential access, nested agents and local daemons. If the sandbox blocks required access, request
+  `dangerouslyDisableSandbox: true` for that call alone. Keep routine Git and `gh` calls sandboxed.
+- When Git needs to write `.git/config`, set `dangerouslyDisableSandbox: true` on the first call.
+  This includes creating a tracking branch, renaming or deleting a branch, setting its upstream and
+  editing remotes. If such a call ran sandboxed, check `git branch -vv` and `git status` before
+  continuing. Git can partially succeed before it fails to lock the config.
+- If sandboxed `diff` rejects process substitution or standard input, write the inputs to temporary
+  files under `$TMPDIR` and compare those. To pass a non-secret file across the sandbox boundary,
+  use a Git-ignored path under `.local/` because `$TMPDIR` can differ between calls.

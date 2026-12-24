@@ -8,9 +8,7 @@
 !.claude-personal/CLAUDE.md
 
 # The personal Claude account uses ~/.claude-personal on work machines and ~/.claude elsewhere.
-{{- if .work_machine }}
-.claude/rules/personal-services.md
-{{- else }}
+{{- if not .work_machine }}
 .claude-personal
 .claude-personal/**
 {{- end }}

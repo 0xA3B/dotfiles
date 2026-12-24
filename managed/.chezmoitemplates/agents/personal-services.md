@@ -7,7 +7,7 @@
 
 ## Notion
 
-- Prefer Notion MCP for page and database work; use `ntn` for scripts, structured API requests, and
+- Prefer Notion MCP for page and database work. Use `ntn` for scripts, structured API requests, and
   capabilities missing from MCP.
 - Before Notion writes, verify the workspace ID and destination page or database, not the workspace
   display name alone.
@@ -16,10 +16,8 @@
 
 ## Personal project credentials
 
-- Use `opsvc` (not `op`) for 1Password credentials. `opsvc` wraps the 1Password CLI with a service
-  account token scoped only to the `Automation` vault; plain `op` connects to the 1Password desktop
-  app and personal vaults and requires explicit user direction.
-- Treat credentials and API keys in the `Automation` vault as approved for agent use and automation
-  scripts.
-- If a command needs a 1Password credential, use a secret reference URI such as
-  `op://Automation/...` and run the command with `opsvc run`.
+- For authorized personal tasks and automation, use `opsvc run -- <command>` with 1Password
+  references such as `op://Automation/...` in the environment. Only the `Automation` vault is
+  approved for service account use. If the account or vault differs, stop and report the mismatch
+  without exposing secrets.
+- Use plain `op` only when the user explicitly names it and the target vault or item.
