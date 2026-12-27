@@ -15,7 +15,7 @@
   "autoConnectIde": false,
   "autoMemoryEnabled": false,
   "autoUpdatesChannel": "latest",
-  "cleanupPeriodDays": 90,
+  "cleanupPeriodDays": 365,
   "editorMode": "normal",
   "enableWorkflows": true,
   "externalEditorContext": true,
