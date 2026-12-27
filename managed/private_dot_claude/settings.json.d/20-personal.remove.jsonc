@@ -1,4 +1,8 @@
-// Claude Code retired advisor mode; delete its model setting whatever value it holds.
 {
-  "unset__advisorModel": true
+  // Claude Code retired advisor mode; delete its model setting whatever value it holds.
+  "unset__advisorModel": true,
+  // Replaced by separate opt-outs because it blocks Claude usage lookups.
+  "env": {
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+  }
 }
