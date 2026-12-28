@@ -11,12 +11,7 @@ set-option -s extended-keys on
 set-option -as terminal-features ',xterm*:extkeys'
 
 {{ if eq .chezmoi.os "darwin" -}}
-# macOS Options
-
-## Set default shell
-set-option -g default-shell "/opt/homebrew/bin/fish"
-
-## Copy selections to the macOS clipboard, including mouse selections
+# Copy selections to the macOS clipboard, including mouse selections
 set -s copy-command "pbcopy"
 
 {{ end -}}
