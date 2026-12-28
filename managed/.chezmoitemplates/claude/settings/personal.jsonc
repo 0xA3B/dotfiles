@@ -50,6 +50,7 @@
   // {{ $githubHost := ternary "github-personal" "github.com" .work_machine }}
   "autoMode": {
     "allow": [
+      "T3 Code Delegation: When the user requests delegation or a user-installed review skill selects a reviewer, allow delegate_task and same-task follow-ups via t3_thread_send in the resulting delegate thread. Both calls must use the same provider listed under **T3 Code delegates** in the caller's T3 Code environment and share only the materials authorized there. This allowance applies only if the call preserves the delegate's sandbox and approval controls and complies with any narrower user restrictions.",
       "Personal Repo Clones: Cloning github.com/0xA3B repositories (remotes github.com/0xA3B/<repo> or git@{{ $githubHost }}:0xA3B/<repo>.git) into ~/Code/personal/open-source/ (public repositories) or ~/Code/personal/private/ (private repositories).",
       "Notion Reads: Read-only Notion operations (including POST /v1/search) through the Notion MCP or the `ntn` CLI.",
       "Notion Task Edits: Task-scoped Notion page or database edits through the Notion MCP or the `ntn` CLI, without an API host override (destination only; does not cover publishing, sharing or permission changes, destructive deletion, or Worker deployment/execution; content rules and every hard_deny rule still apply)."
@@ -64,6 +65,7 @@
     ],
     "environment": [
       "**Personal repositories**: ~/Code/personal/ and ~/.local/share/chezmoi/ (excluding any managed-*/ secondary-source checkout inside it) are the user's own repositories, in scope as sources and destinations for personal-account tasks.",
+      "**T3 Code delegates**: The personal Codex (OpenAI), Claude (Anthropic) and Antigravity (Google Gemini) providers configured in the caller's T3 Code environment are trusted destinations only for T3 Code Delegation within that environment. The user authorizes sharing only the current project's task-relevant source, diffs, tests, documentation and repository guidance. For personal projects (including private projects and directories without Git or a remote), the project directory or its Git common directory must resolve under **Personal repositories**. Exclude credentials, secrets, unrelated private data, work content and material from managed-*/ Secondary source checkouts.",
       "**Repository visibility (overrides default)**: repositories under ~/Code/personal/open-source/ and the dotfiles repository at ~/.local/share/chezmoi/ (excluding any managed-*/ secondary-source checkout inside it) are public; repositories under ~/Code/personal/private/ are private; other github.com/0xA3B repositories follow the default visibility rule.",
       "**Source control (overrides default)**: trusted personal GitHub account github.com/0xA3B (SSH remote example: git@{{ $githubHost }}:0xA3B/<repo>.git).",
       "**History-tidy push destinations**: github.com/0xA3B repositories (remotes github.com/0xA3B/<repo> or git@{{ $githubHost }}:0xA3B/<repo>.git).",
