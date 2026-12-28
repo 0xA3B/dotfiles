@@ -48,6 +48,13 @@
   },
 
   "lsp": {
+    // Use the mise shim so Zed skips the tsgo extension's TypeScript download.
+    "typescript-ls": {
+      "binary": {
+        "path": "~/.local/share/mise/shims/tsc",
+        "arguments": ["--lsp", "--stdio"]
+      }
+    },
     "ty": {
       "initialization_options": { "experimental": { "useUv": "on" } },
       "settings": { "ty": { "completions": { "completeFunctionParentheses": true } } }
