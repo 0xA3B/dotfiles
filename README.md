@@ -15,14 +15,18 @@ On a new Apple silicon Mac, run the bootstrap script in Terminal:
 ```
 
 Pass the script to `bash` as an argument, as shown. Do not pipe it into a shell. The Homebrew
-installer, `sudo`, and `chezmoi init` read their prompts from standard input, and a pipe replaces
-standard input with the script.
+installer, `sudo`, and chezmoi read their prompts from standard input, and a pipe replaces standard
+input with the script.
 
-[`bootstrap.sh`](bootstrap.sh) installs Homebrew, chezmoi, and mise. Then it runs
-`chezmoi init --apply` with mise's Python and uv on `PATH`, because the modify scripts need uv
-before the apply installs it. The apply also installs the packages in the [Brewfile](#homebrew) and
-the tools in the mise config, creates the `~/Code` directories, writes `~/.ssh/config`, and sets the
-managed macOS user defaults.
+[`bootstrap.sh`](bootstrap.sh) installs Homebrew and the formulas in `bootstrap_formulas` (mise,
+chezmoi, fish and zsh). It runs `mise bootstrap` to clone this repository into
+`~/.local/share/chezmoi` or fast-forward an existing checkout. Mise registers the selected login
+shell in `/etc/shells`, makes it the login shell and installs the repository's tools.
+
+Mise then starts the [bootstrap task](mise.toml), which runs `chezmoi apply --init` with the
+project's Python and uv on `PATH` for the Modify scripts. The apply installs the packages in the
+[Brewfile](#homebrew) and the machine-wide mise tools, creates the `~/Code` directories, writes
+`~/.ssh/config` and sets the managed macOS user defaults.
 
 On personal machines,
 [chezmoi sets up the skills checkout](managed/run_onchange_before_05-skills-checkout.sh) as part of
@@ -38,20 +42,18 @@ dotfiles. Fix the checkout or connection and rerun the apply.
 
 After the apply, `bootstrap.sh` does the following:
 
-- Adds Homebrew's fish and zsh to `/etc/shells` and makes fish the login shell.
 - Removes GarageBand, iMovie, and Keynote. macOS can block the removal if Terminal lacks App
   Management access in System Settings > Privacy & Security.
-- Trusts the repository's mise config, then installs its tools, dependencies, and Git hooks with
+- Trusts the repository's mise config for future use, then installs dependencies and Git hooks with
   `mise run setup`.
 - Sets the repository to push over SSH, as described below.
 - On personal Macs, posts a test notification, so macOS asks now whether to allow notifications from
   Script Editor, which the [update agent](#unattended-updates) uses to report failures.
 
-These steps prompt for your password through `sudo` and `chsh`.
-
-Each step skips work that is already done, except the test notification, so you can rerun the
-script. If the source directory is already cloned, the script pulls and applies it instead of
-cloning it.
+Setup can prompt for your password through `sudo` and `chsh`. You can rerun the script after a
+failure. An existing checkout must have exactly `https://github.com/0xA3B/dotfiles.git` as its
+`origin` fetch URL and support a fast-forward pull. Each run reapplies the dotfiles and repeats the
+test notification on personal Macs.
 
 The script clones and pulls the public repository over HTTPS, which needs no credentials, so a rerun
 works before the 1Password SSH agent is set up. It sets the push URL to SSH:
@@ -61,6 +63,18 @@ on work machines. On personal Macs, `~/.ssh/config` points `github.com` at the p
 `~/.ssh/config.d/`. On every machine, ssh also checks GitHub against the host keys that GitHub
 publishes, kept in `~/.ssh/github_known_hosts`, so the first connection asks no questions. Turn on
 the 1Password SSH agent before you push.
+
+### Change the Login Shell
+
+The installer provides Homebrew fish (the default) and zsh. For another Homebrew shell, install it
+first. Add its formula to `bootstrap_formulas` in [`bootstrap.sh`](bootstrap.sh) for new Macs,
+because mise sets the login shell before chezmoi installs the Brewfile.
+
+1. In [`mise.toml`](mise.toml), set `login_shell` under `[bootstrap.user]` to the shell's path, such
+   as `/opt/homebrew/bin/zsh`.
+2. From the repository root, run `mise bootstrap user apply`.
+3. Start a new login session. If tmux is running, save your work before restarting its server from
+   the new session. The server reads `$SHELL` at startup.
 
 ## Install chezmoi
 

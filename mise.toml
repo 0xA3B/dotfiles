@@ -23,6 +23,37 @@ stylua = "latest"
 tombi = "latest"
 yamllint = "latest"
 
+[hooks]
+# bootstrap.sh skips the global hook in managed/dot_config/mise/config.toml. A new Python
+# patch can leave virtualenv's cached interpreter version stale and break pre-commit.
+postinstall = '''
+if [ "${MISE_CONFIG_DIR-}" = /dev/null ]; then
+  case "$MISE_INSTALLED_TOOLS" in
+    *'"name":"python"'*) rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/virtualenv/py_info" ;;
+  esac
+fi
+'''
+
+[bootstrap.user]
+login_shell = "/opt/homebrew/bin/fish"
+
+[tasks.bootstrap]
+description = "Initialize chezmoi and apply the dotfiles"
+run = '''
+set -eu
+# Let the after-scripts see the machine-wide config that chezmoi just installed.
+if [ "${MISE_CONFIG_DIR-}" = /dev/null ]; then
+  unset MISE_CONFIG_DIR
+fi
+# Use the project Python until the first apply writes uv's machine-wide config.
+export UV_PYTHON_PREFERENCE=system UV_PYTHON_DOWNLOADS=manual
+# After-scripts need the tools installed during apply. Keep the project tools first.
+export PATH="$PATH:$HOME/.local/share/mise/shims"
+# Run the machine-wide mise install from home, outside the project's tool configuration.
+cd "$HOME"
+chezmoi apply --init
+'''
+
 # Keep `check`-suffixed tasks non-mutating.
 [tasks.check]
 depends = ["format:check", "lint", "typecheck", "test"]

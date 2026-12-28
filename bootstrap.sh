@@ -1,6 +1,6 @@
 #!/bin/sh
-# Set up a new Mac: install Homebrew, chezmoi, and mise, apply these dotfiles, make fish the login
-# shell, remove unused preinstalled apps, and set up the dotfiles repository for development.
+# Set up a new Mac: install Homebrew and the bootstrap tools, set the login shell, apply these
+# dotfiles, remove unused preinstalled apps, and set up the repository for development.
 #
 # Run it in Terminal with:
 #
@@ -9,16 +9,14 @@
 # Pass the script to bash as an argument instead of piping it in. The Homebrew installer, sudo,
 # and chezmoi prompt on standard input, which a pipe would replace with the script itself.
 #
-# Each step except the test notification skips work that is already done, so the script is safe to
-# rerun. When the dotfiles source is already cloned, the script pulls and applies it instead of
-# cloning it.
+# Rerunning fast-forwards the existing checkout and reapplies the dotfiles.
 set -eu
 
 github_user=0xA3B
 brew=/opt/homebrew/bin/brew
 source_dir="${HOME}/.local/share/chezmoi"
-# Keep this version within requires-python of the repository's modify scripts.
-python_version=3.15
+# Mise sets the login shell before chezmoi installs the Brewfile. Install both choices up front.
+bootstrap_formulas="mise chezmoi fish zsh"
 
 log() {
   printf '==> %s\n' "$*"
@@ -41,7 +39,7 @@ else
 fi
 eval "$("${brew}" shellenv)"
 
-for formula in chezmoi mise; do
+for formula in ${bootstrap_formulas}; do
   if brew list --formula "${formula}" >/dev/null 2>&1; then
     log "${formula} is installed"
   else
@@ -50,41 +48,11 @@ for formula in chezmoi mise; do
   fi
 done
 
-# The modify scripts run through uv, and this apply is what writes the uv config that points uv at
-# mise's Python. Until then, run chezmoi with mise's Python and uv on PATH, and set uv's Python
-# settings to match that config, so uv uses mise's Python instead of downloading its own.
-export UV_PYTHON_PREFERENCE=system
-export UV_PYTHON_DOWNLOADS=manual
-# The after scripts run tools that mise installs during the apply; its shims put them on PATH.
-export PATH="${HOME}/.local/share/mise/shims:${PATH}"
-
-# On personal machines, run_onchange_before_05-skills-checkout.sh also sets up the skills repo.
-if [ -d "${source_dir}/.git" ]; then
-  log "Pulling and applying the dotfiles"
-  mise exec "python@${python_version}" uv@latest -- chezmoi update --init
-else
-  log "Cloning and applying the dotfiles"
-  mise exec "python@${python_version}" uv@latest -- chezmoi init --apply "${github_user}"
-fi
-
-# The apply installed the Homebrew shells. chsh accepts only shells listed in /etc/shells.
-for shell in /opt/homebrew/bin/fish /opt/homebrew/bin/zsh; do
-  [ -x "${shell}" ] || die "${shell} is missing after the apply"
-  if grep -qx "${shell}" /etc/shells; then
-    log "${shell} is in /etc/shells"
-  else
-    log "Adding ${shell} to /etc/shells"
-    printf '%s\n' "${shell}" | sudo tee -a /etc/shells >/dev/null
-  fi
-done
-
-login_shell=/opt/homebrew/bin/fish
-if [ "$(dscl . -read "/Users/$(id -un)" UserShell | awk '{print $2}')" = "${login_shell}" ]; then
-  log "fish is the login shell"
-else
-  log "Changing the login shell to fish"
-  chsh -s "${login_shell}"
-fi
+# A broken machine-wide tool must not block the apply that fixes its config. The bootstrap
+# task restores the normal config directory before chezmoi runs the machine-wide install.
+log "Bootstrapping the dotfiles"
+MISE_CONFIG_DIR=/dev/null mise bootstrap --from "https://github.com/${github_user}/dotfiles.git" \
+  --from-dir "${source_dir}" --update --only user,tools,task --raw
 
 # Remove the Apple apps that macOS preinstalls and these machines don't use. macOS can block the
 # removal if Terminal lacks App Management access in System Settings > Privacy & Security.
@@ -99,10 +67,9 @@ for app in GarageBand iMovie Keynote; do
     || log "Could not remove ${app}; allow Terminal App Management access and rerun this script"
 done
 
-# Install the repository's own tools, dependencies, and Git hooks, for working on the dotfiles.
+# --from trusts the checkout only for that run. Trust it for subsequent development tasks.
 log "Setting up the dotfiles repository"
 mise trust "${source_dir}"
-mise -C "${source_dir}" install
 mise -C "${source_dir}" run setup
 
 work_machine=$(chezmoi execute-template '{{ .work_machine }}')
