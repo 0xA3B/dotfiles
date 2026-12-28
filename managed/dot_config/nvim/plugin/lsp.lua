@@ -36,6 +36,11 @@ vim.lsp.config("lua_ls", {
   end,
 })
 
+-- Leave TOML formatting, hover and completion to Tombi.
+vim.lsp.config("mise", {
+  init_options = { formatting = false, hover = false, completion = false },
+})
+
 -- Like VS Code's oxc.requireConfig: start oxlint only in a project with an oxlint config file.
 -- nvim-lspconfig's root_dir also accepts a package.json that depends on oxlint, and starts the
 -- server without a root when it finds nothing.
@@ -52,6 +57,7 @@ vim.lsp.enable({
   "bashls", -- shell, with shellcheck diagnostics
   "gopls",
   "lua_ls",
+  "mise",
   "oxlint",
   "ruff",
   "tombi",
