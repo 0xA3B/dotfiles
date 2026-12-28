@@ -3,6 +3,7 @@ disable_hints = ["*"]
 idiomatic_version_file_enable_tools = ["node", "python"]
 python.uv_venv_auto = "source"
 minimum_release_age = "3d"
+trusted_config_paths = ["~/Code/personal"]
 
 [env]
 # Let Node.js trust system CAs in addition to its bundled roots.
