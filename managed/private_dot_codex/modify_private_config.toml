@@ -90,6 +90,9 @@ def catalog_policy(catalog: bytes) -> str | None:
             case {"slug": slug, "model_messages": {"auto_review": {"policy": str(policy)}}}:
                 if slug == REVIEW_MODEL and policy.strip():
                     return policy
+            case _:
+                # Skip entries without a reviewer policy.
+                continue
     return None
 
 
