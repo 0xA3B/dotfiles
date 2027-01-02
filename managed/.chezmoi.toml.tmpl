@@ -1,5 +1,7 @@
 {{- /* vim: set filetype=toml : */ -}}
 mode = "file"
+# Keep managed permissions consistent when SSH sessions inherit umask 0002.
+umask = 0o022
 
 [data]
 {{- $workMachine := promptBoolOnce . "work_machine" "Is this a work machine?" }}
