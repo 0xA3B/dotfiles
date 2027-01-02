@@ -60,6 +60,9 @@ max_line_length = off
 [managed/dot_config/tmux/tmux.conf.tmpl]
 shell_variant = bash
 
+[managed/dot_local/bin/executable_mise-upgrade-now]
+shell_variant = posix
+
 [managed/dot_local/{bin/executable_remove-brew-duplicates,libexec/gh-clipboard/executable_xclip}]
 shell_variant = posix
 

@@ -1,0 +1,12 @@
+[tools]
+{{- if or (not .work_machine) (eq .chezmoi.os "darwin") }}
+claude-code = "latest"
+codex = "latest"
+{{- end }}
+{{- if not .work_machine }}
+agy = "latest"
+
+[env]
+# Let mise enforce the release age instead of letting agy replace its own binary.
+AGY_CLI_DISABLE_AUTO_UPDATE = "true"
+{{- end }}

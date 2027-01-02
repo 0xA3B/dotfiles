@@ -40,6 +40,11 @@ host_executable(
 )
 
 host_executable(
+    name = "mise-upgrade-now",
+    paths = ["{{ .chezmoi.homeDir }}/.local/bin/mise-upgrade-now"],
+)
+
+host_executable(
     name = "gh",
     paths = [
         "/opt/homebrew/bin/gh",
@@ -82,6 +87,7 @@ host_executable(
         "/usr/local/bin/codex",
         "{{ .chezmoi.homeDir }}/.local/bin/codex",
         "{{ .chezmoi.homeDir }}/.local/share/mise/shims/codex",
+        "{{ .chezmoi.homeDir }}/.local/share/mise/installs/codex/latest/bin/codex",
     ],
 )
 
@@ -92,6 +98,7 @@ host_executable(
         "/usr/local/bin/claude",
         "{{ .chezmoi.homeDir }}/.local/bin/claude",
         "{{ .chezmoi.homeDir }}/.local/share/mise/shims/claude",
+        "{{ .chezmoi.homeDir }}/.local/share/mise/installs/claude-code/latest/claude",
     ],
 )
 

@@ -28,6 +28,7 @@ esac
 
 [tools]
 # Portable command-line tools shared by macOS and Linux.
+1password-cli = "latest"
 bat = "latest"
 chezmoi = "latest"
 cloc = "latest"

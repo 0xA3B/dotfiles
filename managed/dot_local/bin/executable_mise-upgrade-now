@@ -1,0 +1,33 @@
+#!/bin/sh
+# Skip the release delay for one global tool without changing its configured range.
+set -eu
+
+preview=
+if [ "${1-}" = --dry-run ]; then
+  preview=--dry-run
+  shift
+fi
+if [ "$#" -ne 1 ] || [ -z "${1-}" ] || [ "${1#-}" != "$1" ]; then
+  echo "Usage: mise-upgrade-now [--dry-run] TOOL" >&2
+  exit 2
+fi
+
+cd "${HOME}"
+tool=$1
+if [ "${tool}" = claude ]; then
+  tool=claude-code
+fi
+# mise upgrade alone only warns when its argument is not a configured tool.
+tools=$(mise ls --global --json)
+configured=$(printf '%s\n' "${tools}" | jq -r --arg tool "${tool}" 'has($tool)')
+if [ "${configured}" != true ]; then
+  echo "No global mise tool named ${tool}. Check mise ls --global." >&2
+  exit 2
+fi
+
+mise upgrade --global --minimum-release-age 0s ${preview:+"${preview}"} "${tool}"
+
+# As in update-mise, drop the theme cache built by the previous bat version.
+if [ -z "${preview}" ] && [ "${tool}" = bat ] && command -v bat >/dev/null 2>&1; then
+  bat cache --clear
+fi

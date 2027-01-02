@@ -35,6 +35,7 @@
       "**/dot_local/bin/executable_claude-statusline",
       "**/dot_local/bin/executable_codex-commit",
       "**/dot_local/bin/executable_gh-login",
+      "**/dot_local/bin/executable_mise-upgrade-now",
       "**/dot_local/libexec/gh-clipboard/executable_xclip",
       "**/dot_local/bin/executable_opsvc",
       "**/dot_local/bin/executable_remove-brew-duplicates",

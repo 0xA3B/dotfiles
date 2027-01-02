@@ -173,8 +173,19 @@ def test_codex_command_decisions(home: Path) -> None:
     check = [CODEX_CLI, "execpolicy", "check", "--resolve-host-executables"]
     for rule in sorted((codex_home / "rules").glob("*.rules")):
         check.extend(["--rules", str(rule)])
-    uv = Path.home() / ".local/share/mise/installs/uv/latest"
+    installs = Path.home() / ".local/share/mise/installs"
+    codex = installs / "codex/latest/bin/codex"
+    claude = installs / "claude-code/latest/claude"
+    uv = installs / "uv/latest"
     cases = {
+        "codex exec test": "prompt",
+        f"{codex} exec test": "prompt",
+        "codex --yolo": "forbidden",
+        f"{codex} --yolo": "forbidden",
+        "claude -p test": "prompt",
+        f"{claude} -p test": "prompt",
+        "claude --dangerously-skip-permissions": "forbidden",
+        f"{claude} --dangerously-skip-permissions": "forbidden",
         "git status": None,
         "ntn auth token": "forbidden",
         "git add README.md": "prompt",
@@ -182,6 +193,9 @@ def test_codex_command_decisions(home: Path) -> None:
         "npm i": "prompt",
         "npm init vite": "prompt",
         "mise up": "prompt",
+        "mise-upgrade-now codex": "prompt",
+        f"{Path.home()}/.local/bin/mise-upgrade-now node": "prompt",
+        "mise exec -- mise-upgrade-now agy": "prompt",
         "mise exec -- npm install": "prompt",
         "mise exec -- pnpm approve-builds": "prompt",
         "mise exec -- uv run -w requests script.py": "prompt",

@@ -30,14 +30,6 @@ brew "vim"
 # Other command-line tools
 brew "nmap"
 
-# Command-line tools distributed as casks
-cask "1password-cli"
-cask "claude-code@latest"
-cask "codex"
-{{- if not .work_machine }}
-cask "antigravity-cli"
-{{- end }}
-
 {{- if not (get . "headless") }}
 
 # Desktop apps
