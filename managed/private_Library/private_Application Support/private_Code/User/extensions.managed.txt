@@ -27,6 +27,7 @@ vitest.explorer
 hverlin.mise-vscode
 ms-azuretools.vscode-containers
 ms-azuretools.vscode-docker
+ms-vscode-remote.remote-ssh
 ms-vscode-remote.remote-ssh-edit
 ms-vscode.makefile-tools
 

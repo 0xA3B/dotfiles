@@ -155,6 +155,7 @@ all = "error"
 # chezmoi renders them.
 [tool.ty.src]
 include = [
+    "scripts",
     "tools",
     "tests",
     "managed/.chezmoitemplates/modify_antigravity_settings.py",

@@ -18,37 +18,16 @@ Each secondary runs with the shared chezmoi config and its own persistent state 
 The config's dotfiles_sources table lists the secondary sources by name and clone
 URL. A source is active when its URL is non-empty.
 
-Usage:
+Without --source, init, update, apply, diff and status run the Primary source first,
+then active Secondary sources alphabetically. Init clones and applies missing sources.
+Init --apply prepares all checkouts before applying the Primary source and then
+every active Secondary source. Update pulls all sources before applying any.
+A failed pull prevents the apply phase.
 
-    dotfiles init              # chezmoi init, then clone and apply new secondary sources.
-    dotfiles update            # Update each source, cloning a new secondary source first.
-    dotfiles apply             # Apply every source; diff and status work the same way.
-    dotfiles <source> <args>   # Run chezmoi with <args> against one secondary source.
-
-The aggregate verbs (init, update, apply, diff, status) run the primary source
-first, then secondary sources alphabetically. They accept only the flags -n,
---dry-run, -v, --verbose, and --force. For other arguments, use plain chezmoi for
-the primary source or dotfiles <source> for a secondary source.
-
-init and update clone each active secondary source that has no checkout; apply,
-diff, and status report it as not cloned. A dry run clones nothing.
-After init clones a source, run dotfiles apply so the Primary source reads its overlays.
-update pulls all sources before applying any, because the Primary source reads
-Secondary source overlays. A failed pull prevents the apply phase.
-
-If the primary source fails during init, update, or apply, no secondary source
-runs in that phase, because secondary sources depend on its targets. A failed
-secondary operation does not stop the others in the same phase.
-A run with failures ends with one summary line per failed
-source, naming the primary source "personal", and exits 1.
-
-dotfiles <source> appends --persistent-state and --source after <args>, so they
-outvote any in <args>. A flag that takes a value must not end <args>, because it
-would take --persistent-state as its value; write it as --flag=value instead. The
-form refuses any argument equal to init (use dotfiles init), purge (it deletes the
-shared config and every source's state), --init (it renders the source's config
-template over the shared config), or -- (arguments after it are not flags, so the
-appended flags would not apply).
+Use --source primary or --source NAME for one source. Selection controls which
+checkout runs. The Primary source still reads all active Overlay directories.
+Init on a Secondary source never regenerates the shared configuration. Other
+chezmoi commands such as add and edit require an explicit source.
 
 A secondary source must not ship a chezmoi config template (.chezmoi.<format>.tmpl):
 chezmoi init would render it over the shared config. dotfiles refuses to run
@@ -56,6 +35,7 @@ against a source that has one, at its root or in the directory that .chezmoiroot
 names, including right after cloning it.
 """
 
+import argparse
 import os
 import re
 import sys
@@ -64,14 +44,11 @@ from pathlib import Path
 lazy import json
 lazy import subprocess
 
-USAGE = """\
-usage: dotfiles {init|update|apply|diff|status} [-n|--dry-run] [-v|--verbose] [--force]
-       dotfiles <source> <chezmoi arguments ...>"""
 AGGREGATE_VERBS = ("init", "update", "apply", "diff", "status")
 # Global chezmoi flags that take no value, so every verb and source accepts them.
 AGGREGATE_FLAGS = ("-n", "--dry-run", "-v", "--verbose", "--force")
 # Secondary sources depend on primary targets, such as the fish config that loads work/.
-STOP_ON_PERSONAL_FAILURE = ("init", "update", "apply")
+STOP_ON_PRIMARY_FAILURE = ("init", "update", "apply")
 CLONING_VERBS = ("init", "update")
 CONFIG_TEMPLATES = tuple(f".chezmoi.{fmt}.tmpl" for fmt in ("toml", "yaml", "json", "jsonc"))
 SOURCE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
@@ -172,15 +149,36 @@ def active_sources(root: Path) -> list[Source]:
     return [Source.at(root, name, url) for name, url in sorted(active.items())]
 
 
-def run_secondary(source: Source, verb: str, flags: list[str]) -> str | None:
+def prepare_github() -> int:
+    """Install the minimum GitHub SSH configuration before the first private clone."""
+    home = Path.home()
+    targets = [".ssh/github_known_hosts", ".ssh/keys/github-personal.pub"]
+    if json.loads(chezmoi_output("data", "--format", "json")).get("wsl"):
+        targets.extend([".local/libexec/git-ssh-wsl.sh", ".gitconfig"])
+    else:
+        targets.append(".ssh/config")
+    return run(
+        [
+            "chezmoi",
+            "apply",
+            "--parent-dirs",
+            "--exclude=scripts",
+            *(str(home / target) for target in targets),
+        ]
+    )
+
+
+def run_secondary(
+    source: Source, verb: str, flags: list[str], *, prepare: bool = False
+) -> str | None:
     """Run one aggregate verb against a secondary source; return why it failed, if it did."""
-    if not SOURCE_NAME.fullmatch(source.name):
+    if source.name == "primary" or not SOURCE_NAME.fullmatch(source.name):
         return "invalid source name"
     if source.checkout.is_symlink():
         return "symlinked checkout"
     if source.is_cloned():
         if verb == "init":
-            return None
+            return source.checkout_problem()
     elif verb in CLONING_VERBS:
         if "-n" in flags or "--dry-run" in flags:
             print(
@@ -188,12 +186,21 @@ def run_secondary(source: Source, verb: str, flags: list[str]) -> str | None:
                 file=sys.stderr,
             )
             return None
-        if code := run(["git", "clone", source.url, str(source.checkout)]):
+        if (
+            prepare
+            and source.name == "private"
+            and source.url.startswith(("git@github.com:", "ssh://git@github.com/"))
+            and (code := prepare_github())
+        ):
+            return f"GitHub SSH setup exit {code}"
+        if code := run(["git", "clone", "--", source.url, str(source.checkout)]):
             return f"clone exit {code}"
     else:
         return "not cloned; run dotfiles init"
     if (problem := source.checkout_problem()) is not None:
         return problem
+    if prepare:
+        return None
     # init applies a fresh clone; a dry run never gets here because it clones nothing.
     if code := run(source.chezmoi("apply" if verb == "init" else verb, *flags)):
         # A rerun of init skips the existing checkout, so only apply recovers it.
@@ -206,92 +213,171 @@ def run_secondary(source: Source, verb: str, flags: list[str]) -> str | None:
 
 
 def run_phase(
-    verb: str, flags: list[str], sources: list[Source] | None = None
+    verb: str,
+    flags: list[str],
+    sources: list[Source] | None = None,
+    *,
+    primary: bool = True,
+    prepare: bool = False,
 ) -> tuple[list[str], list[Source]]:
     """Run one phase in apply order, resolving the registry after init or update."""
     failures = []
-    if code := run(["chezmoi", verb, *flags]):
-        failures.append(f"personal: {verb} failed (exit {code})")
-        if verb in STOP_ON_PERSONAL_FAILURE:
+    if primary and (code := run(["chezmoi", verb, *flags])):
+        failures.append(f"primary: {verb} failed (exit {code})")
+        if verb in STOP_ON_PRIMARY_FAILURE:
             return failures, []
     if sources is None:
         sources = active_sources(repo_root())
     failures.extend(
         f"{source.name}: {verb} failed ({reason})"
         for source in sources
-        if (reason := run_secondary(source, verb, flags)) is not None
+        if (reason := run_secondary(source, verb, flags, prepare=prepare)) is not None
     )
     return failures, sources
 
 
-def aggregate(verb: str, flags: list[str]) -> int:
-    """Pull every active source before applying an update. Report failures together."""
+def aggregate(
+    verb: str, flags: list[str], selected: Source | None = None, *, bootstrap: bool = False
+) -> int:
+    """Prepare all selected checkouts before the Primary source reads their overlays."""
     phase_flags = [*flags, "--apply=false"] if verb == "update" else flags
-    failures, sources = run_phase(verb, phase_flags)
-    if verb == "update" and not failures:
+    failures, sources = run_phase(
+        verb,
+        phase_flags,
+        [selected] if selected else None,
+        primary=selected is None,
+        prepare=bootstrap,
+    )
+    if (verb == "update" or bootstrap) and not failures:
         # The Primary source reads the pulled overlays, so validate them before apply.
         ready = [source for source in sources if source.is_cloned()]
         failures.extend(
-            f"{source.name}: update failed ({problem})"
+            f"{source.name}: {verb} failed ({problem})"
             for source in ready
             if (problem := source.checkout_problem()) is not None
         )
         if not failures:
-            failures, _ = run_phase("apply", flags, ready)
+            failures, _ = run_phase("apply", flags, ready, primary=selected is None)
     for failure in failures:
         print(f"dotfiles: {failure}", file=sys.stderr)
     return 1 if failures else 0
 
 
-def passthrough(name: str, args: list[str]) -> int:
-    """Run chezmoi with the given arguments against one secondary source."""
-    if name == "personal":
-        return usage_error("personal is not a secondary source; use chezmoi")
+def scoped(name: str, args: list[str]) -> int:
+    """Select one registered checkout without allowing a second source or state override."""
     if not SOURCE_NAME.fullmatch(name):
-        return usage_error(f"invalid source name: {name}")
-    # A flag value can precede the subcommand, so check every argument.
-    if "purge" in args:
-        return usage_error("refusing purge: it deletes the shared config and every source's state")
-    if "init" in args:
-        return usage_error("refusing init: use dotfiles init, which clones and guards each source")
-    if any(arg == "--init" or arg.startswith("--init=") for arg in args):
-        return usage_error("refusing --init: it renders the source's config template")
-    if "--" in args:
-        # Arguments after -- are not flags, so the source and state flags would not apply.
-        return usage_error("refusing --: dotfiles appends --source and --persistent-state")
-    source = Source.at(repo_root(), name)
+        raise argparse.ArgumentError(None, f"invalid source name: {name}")
+    verb, *rest = args
+    for arg in args:
+        if arg in ("purge", "--", "--init") or arg.startswith("--init="):
+            raise argparse.ArgumentError(None, f"refusing {arg}")
+        if arg.partition("=")[0] in ("--source", "--persistent-state", "--config") or re.match(
+            r"^-[a-zA-Z]*[Sc]", arg
+        ):
+            raise argparse.ArgumentError(None, f"refusing source, state or config override: {arg}")
+    if (
+        verb in CLONING_VERBS
+        and (bad := next((a for a in rest if a not in AGGREGATE_FLAGS), None)) is not None
+    ):
+        raise argparse.ArgumentError(None, f"unsupported {verb} argument: {bad}")
+    if name == "primary":
+        return run(["chezmoi", *args])
+    source = next((s for s in active_sources(repo_root()) if s.name == name), None)
+    if source is None:
+        raise argparse.ArgumentError(None, f"unknown or inactive source: {name}")
+    if verb in CLONING_VERBS:
+        return aggregate(verb, rest, source)
     if not source.is_cloned():
-        return usage_error(f"no checkout at {source.checkout}")
+        raise argparse.ArgumentError(
+            None, f"no checkout at {source.checkout}; run dotfiles --source {name} init"
+        )
     if (problem := source.checkout_problem()) is not None:
         print(f"dotfiles: {name}: {problem}", file=sys.stderr)
         return 1
     return run(source.chezmoi(*args))
 
 
-def usage_error(message: str) -> int:
-    """Print an error with the usage text and return the usage exit status."""
-    print(f"dotfiles: {message}\n{USAGE}", file=sys.stderr)
-    return 2
+def build_parser() -> argparse.ArgumentParser:
+    """Parse wrapper options only before the command, leaving chezmoi arguments intact."""
+    parser = argparse.ArgumentParser(
+        prog="dotfiles",
+        description=(
+            "Manage one or all active chezmoi sources. By default the Primary source runs "
+            "first, followed by active Secondary sources in alphabetical order."
+        ),
+        usage="%(prog)s [--source NAME] COMMAND [ARG ...]",
+        allow_abbrev=False,
+        exit_on_error=False,
+        epilog=(
+            f"Commands across all sources accept {', '.join(AGGREGATE_FLAGS)}. "
+            "Bare init clones and applies missing sources. With init --apply, all checkouts "
+            "are ready before the first full apply. Update pulls every selected source "
+            "before applying any. Use --source for other chezmoi commands and individual "
+            "paths. The Primary source reads overlays from all active sources."
+        ),
+    )
+    parser.add_argument(
+        "--source",
+        metavar="NAME",
+        action="append",
+        default=[],
+        help="select primary or one active Secondary source (default: all)",
+    )
+    # Capture the verb too so argparse preserves any -- for scoped() to reject.
+    # Otherwise chezmoi could treat the appended source and state flags as paths.
+    parser.add_argument(
+        "command",
+        metavar="COMMAND",
+        nargs=argparse.REMAINDER,
+        help=f"{', '.join(AGGREGATE_VERBS)}, or sources to list available names",
+    )
+    return parser
+
+
+def dispatch(selectors: list[str], command: list[str]) -> int:
+    """Validate the selection before running any source or listing the registry."""
+    if len(selectors) > 1:
+        raise argparse.ArgumentError(None, "specify --source only once")
+    if not command or command[0].startswith("-"):
+        raise argparse.ArgumentError(None, "missing command")
+    if selectors:
+        return scoped(selectors[0], command)
+    first, *rest = command
+    if first == "sources" and not rest:
+        print("primary")
+        for source in active_sources(repo_root()):
+            if SOURCE_NAME.fullmatch(source.name) and source.name != "primary":
+                print(source.name)
+        return 0
+    if first not in AGGREGATE_VERBS:
+        raise argparse.ArgumentError(
+            None, f"expected an aggregate command or --source NAME (got {first!r})"
+        )
+    bootstrap = first == "init" and "--apply" in rest
+    if bootstrap:
+        rest.remove("--apply")
+    if other := [arg for arg in rest if arg not in AGGREGATE_FLAGS]:
+        raise argparse.ArgumentError(
+            None,
+            f"{first} accepts only {', '.join(AGGREGATE_FLAGS)};"
+            f" use dotfiles --source <source> for other arguments (got {other[0]!r})",
+        )
+    return aggregate(first, rest, bootstrap=bootstrap)
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Dispatch an aggregate verb or a passthrough to one secondary source."""
-    args = sys.argv[1:] if argv is None else argv
-    if not args:
-        return usage_error("missing command")
-    first, rest = args[0], args[1:]
-    if first in ("-h", "--help"):
-        print(f"{USAGE}\n\n{__doc__}")
-        return 0
+    """Dispatch a command and return its exit status, including for help and usage errors."""
+    parser = build_parser()
     try:
-        if first in AGGREGATE_VERBS:
-            if other := [arg for arg in rest if arg not in AGGREGATE_FLAGS]:
-                return usage_error(
-                    f"{first} accepts only {', '.join(AGGREGATE_FLAGS)};"
-                    f" use dotfiles <source> for other arguments (got {other[0]!r})"
-                )
-            return aggregate(first, rest)
-        return passthrough(first, rest)
+        args = parser.parse_args(argv)
+        return dispatch(args.source, args.command)
+    except SystemExit as exit_status:
+        # argparse exits after displaying help. Keep main's integer return contract.
+        return int(exit_status.code or 0)
+    except argparse.ArgumentError as error:
+        parser.print_usage(sys.stderr)
+        print(f"dotfiles: {error}", file=sys.stderr)
+        return 2
     except FileNotFoundError as error:
         print(f"dotfiles: {error.filename} was not found on PATH", file=sys.stderr)
         return 127

@@ -72,7 +72,7 @@ def test_aggregate_and_per_source_commands_act_on_the_cloned_secondary(machine: 
     (machine / ".work").write_text("drift\n")
 
     status = dotfiles("status")
-    managed = dotfiles("work", "managed")
+    managed = dotfiles("--source", "work", "managed")
     apply = dotfiles("apply", "--force")
 
     assert status.returncode == 0, status.stderr
@@ -83,14 +83,16 @@ def test_aggregate_and_per_source_commands_act_on_the_cloned_secondary(machine: 
     assert managed.stdout.split() == [".work"]
 
 
-@pytest.mark.usefixtures("machine")
-def test_per_source_flags_outvote_a_source_override(tmp_path: Path) -> None:
-    # chezmoi takes the last value of a repeated flag, and dotfiles appends its own.
-    assert dotfiles("init").returncode == 0
-
-    managed = dotfiles("work", f"--source={tmp_path / 'repo' / 'managed'}", "managed")
-
-    assert managed.stdout.split() == [".work"], managed.stderr
+def test_scoped_commands_use_the_selected_checkout(machine: Path) -> None:
+    assert dotfiles("--source=work", "init").returncode == 0
+    assert not (machine / ".primary").exists()
+    assert dotfiles("--source", "primary", "apply").returncode == 0
+    (machine / ".primary").write_text("local edit")
+    (machine / ".work").write_text("drift")
+    assert dotfiles("--source=work", "update", "--force").returncode == 0
+    assert (machine / ".primary").read_text() == "local edit"
+    assert (machine / ".work").read_text() == "work\n"
+    assert dotfiles("work", "diff").returncode == 2
 
 
 @pytest.fixture
@@ -129,3 +131,23 @@ def test_update_applies_fresh_secondary_overlay_in_one_run(
     result = dotfiles("update", "--force")
     assert result.returncode == 0, result.stderr
     assert json.loads((machine / ".app/settings.json").read_text()) == {"theme": "new"}
+
+
+@pytest.mark.usefixtures("secondary_overlay")
+def test_primary_selection_composes_overlays_without_applying_secondary_targets(
+    machine: Path,
+) -> None:
+    result = dotfiles("--source", "primary", "apply")
+    assert result.returncode == 0, result.stderr
+    assert json.loads((machine / ".app/settings.json").read_text()) == {"theme": "old"}
+    assert not (machine / ".work").exists()
+
+
+def test_scoped_add_writes_only_the_selected_source(machine: Path) -> None:
+    assert dotfiles("--source", "work", "init").returncode == 0
+    target = machine / ".new"
+    target.write_text("example\n")
+    result = dotfiles("--source", "work", "add", str(target))
+    assert result.returncode == 0, result.stderr
+    assert (machine.parent / "repo/managed-work/dot_new").read_text() == "example\n"
+    assert not (machine.parent / "repo/managed/dot_new").exists()

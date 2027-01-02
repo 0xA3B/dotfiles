@@ -102,7 +102,7 @@ def read_overlay_directory(modify_script: str) -> Overlays:
         if suffix in {".json", ".jsonc"}
         else (f".remove{suffix}",)
     )
-    sources = [("personal", primary), *_active_secondary_sources(primary)]
+    sources = [("primary", primary), *_active_secondary_sources(primary)]
     overlays = Overlays()
     for name, root in sources:
         directory = root / overlay_directory
@@ -187,7 +187,7 @@ def _active_secondary_sources(primary: Path) -> list[tuple[str, Path]]:
     for name in sorted(registry or {}):
         if not registry[name]:
             continue
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name):
+        if name == "primary" or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name):
             raise ChezmoiModifyError("invalid secondary source name")
         checkout = primary.parent / f"managed-{name}"
         if checkout.is_symlink():

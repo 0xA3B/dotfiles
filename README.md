@@ -30,7 +30,9 @@ checkout. On Linux the [native package list](mise.toml) installs the shells, bui
 client, tmux, Vim and sandbox dependencies through apt.
 
 Mise sets fish as the login shell and installs the project tools, including chezmoi, uv and Python.
-Its [bootstrap task](mise.toml) runs `chezmoi apply --init`. The apply writes the configuration,
+Its [bootstrap task](mise.toml) runs `dotfiles init --apply` from the checkout. Leave the
+[Secondary source](#apply-secondary-sources) URL blank if Git access is not ready or you need to
+[restrict access to work files](#set-up-a-work-machine) first. The apply writes the configuration,
 creates the `~/Code` directories and installs the
 [shared CLI tools](managed/dot_config/mise/config.toml) through mise. macOS also uses the
 [Brewfile](#homebrew).
@@ -238,7 +240,11 @@ mise use --global chezmoi@latest uv@latest python@3.15
 1. Run `chezmoi init 0xA3B` to clone the public source and answer the setup questions.
 2. On Linux, inspect [the apt packages](mise.toml), then run `mise bootstrap packages apply` from
    the checkout after trusting its configuration. Include `--env keyring` for GNOME Keyring.
-3. Run `chezmoi apply --dry-run --verbose` to inspect the changes. Then run `chezmoi apply`.
+3. If any Secondary source is active, run `mise run bootstrap` from the trusted checkout (normally
+   `~/.local/share/chezmoi`). This clones missing sources before applying shared targets. Even a dry
+   run of those targets needs the active checkouts.
+4. If no Secondary source is active, preview the Primary source with
+   `chezmoi apply --dry-run --verbose`, then run `chezmoi apply`.
 
 Initial setup may prompt for machine-specific configuration so chezmoi can apply the right managed
 state for the system.
@@ -282,53 +288,85 @@ light mode, the Codex app uses Catppuccin because it has no light Tokyo Night th
 
 ## Apply Secondary Sources
 
-A machine can also apply secondary sources: separate, private chezmoi source repositories checked
-out at `managed-<name>/` in this repository. The `dotfiles` command applies this repository first
-and then each secondary source.
-[ADR 0001](docs/adr/0001-secondary-sources-as-nested-repositories.md) records the design.
+The [`dotfiles` command](managed/dot_local/bin/executable_dotfiles) uses the Primary source in
+`managed/` and a separate Git checkout at `managed-<name>/` for each active Secondary source. Each
+has its own chezmoi state. [ADR 0001](docs/adr/0001-secondary-sources-as-nested-repositories.md)
+explains the layout.
 
-`dotfiles` also runs through uv, installed as described in [Install chezmoi](#install-chezmoi).
+During setup, enter a Git URL for `private` on a personal machine or `work` on a work machine. A
+blank URL disables that source. To enable a source later, run `chezmoi edit-config`, set its URL
+under `[data.dotfiles_sources]`, then run `dotfiles init --apply`. Initialization preserves
+additional entries in that table.
 
-If you answer yes to "Is this a work machine?" during `chezmoi init`, it also asks for the work
-source's Git URL. An empty answer configures no work source. To set the URL later, run
-`chezmoi edit-config` and set `work` under `[data.dotfiles_sources]`.
+For `private` URLs of the form `git@github.com:OWNER/REPO.git` or
+`ssh://git@github.com/OWNER/REPO.git`, bootstrap installs GitHub SSH settings before cloning. Make
+the personal GitHub key available to the 1Password SSH agent on macOS or Windows for WSL. For other
+sources and URL forms, configure Git access before setup.
 
-After `chezmoi apply` installs `~/.local/bin/dotfiles`, apply the secondary sources. If a tool on
-the machine must not read work content, follow [Set Up a Work Machine](#set-up-a-work-machine)
-instead of the next two commands. Otherwise, run:
+`dotfiles init --apply` refreshes the shared configuration and clones missing sources before
+applying the Primary source, then each active Secondary source in alphabetical order. Bare
+`dotfiles init` refreshes the configuration and applies only newly cloned sources. After a failed
+clone, fix Git access and repeat setup. After a failed apply, fix the cause and run
+`dotfiles apply`.
+
+### Choose a Source
+
+Run `dotfiles sources` to list the names available to `--source`. Put the flag before the command.
+Positional source names are no longer accepted.
 
 ```sh
-~/.local/bin/dotfiles init
-~/.local/bin/dotfiles apply
+dotfiles diff
+dotfiles --source private diff
+dotfiles --source=work status
+dotfiles --source primary edit ~/.gitconfig
+dotfiles --source private update
 ```
 
-`dotfiles init` reruns `chezmoi init`, which prompts for settings added since the last run. Then it
-clones and applies each missing Secondary source. It skips existing checkouts. Run `dotfiles apply`
-after cloning so the Primary source can compose the new overlays into shared targets. If an apply
-fails, fix the cause and rerun `dotfiles apply`.
+Without a selector, `diff`, `status`, `apply` and `update` cover all active sources. An update pulls
+every selected checkout before applying any. If a pull fails, fix it and repeat the update. Use
+`dotfiles --source private init` to clone and apply just a missing private checkout without
+refreshing the shared configuration.
 
-After setup, use `dotfiles update`, `dotfiles apply`, `dotfiles diff`, and `dotfiles status` to act
-on every source. `dotfiles update` pulls all sources before applying any, so the Primary source
-reads the latest overlays. If a pull fails, fix the error and rerun the update. Plain `chezmoi`
-applies only the Primary source, including overlays it reads from active Secondary sources. To run a
-chezmoi command against one Secondary source, use `dotfiles <name> <chezmoi arguments>`, such as
-`dotfiles work diff`. The aggregate verbs accept only the flags `-n`, `--dry-run`, `-v`,
-`--verbose`, and `--force`; to pass other arguments, use plain `chezmoi` for this repository or
-`dotfiles <name>` for a Secondary source.
+Selection controls which source writes files. The Primary source still reads Managed overlays from
+all active sources. After changing a Secondary source's contribution to a shared target, run
+`dotfiles --source primary diff` and `dotfiles --source primary apply` to preview and apply it.
+
+Commands across all sources accept `-n` or `--dry-run`, `-v` or `--verbose`, and `--force`. Use an
+explicit source for individual paths and other chezmoi commands such as `add`, `edit`, `forget` and
+`managed`. Scoped `init` and `update` accept only the common flags. The wrapper rejects `purge` and
+overrides of the source, state or configuration.
 
 ### Set Up a Work Machine
 
-The work source's checkout is inside this repository, so a tool that reads this repository can also
-read `managed-work/`. Git ignores the checkout, which keeps it out of commits, but Git does not
-control what such a tool reads. If a tool on the machine must not read work content, such as a
-coding agent that uses this repository as its working directory, set up the machine in this order:
+Git ignores `managed-work/`, but tools that read the parent directory can still read its files. If a
+tool must not see work content, leave the work URL blank during bootstrap. Then follow these steps
+in a shell the tool does not control.
 
-1. Use the tool's own permission settings to deny it read and write access to
-   `~/.local/share/chezmoi/managed-work/`.
-2. Run `~/.local/bin/dotfiles init` in a shell that the tool does not control. If `chezmoi init`
-   prompts for the work source's Git URL, enter it.
-3. Run `~/.local/bin/dotfiles apply` in the same shell to apply the shared targets.
-4. Confirm that the tool cannot read a file under `~/.local/share/chezmoi/managed-work/`.
+1. Run `chezmoi source-path`. The work checkout belongs beside the directory it prints, at
+   `~/.local/share/chezmoi/managed-work/` by default.
+2. Deny the tool read and write access to that `managed-work/` directory in its permission settings.
+3. Run `chezmoi edit-config` and set `work` under `[data.dotfiles_sources]`.
+4. Run `dotfiles init --apply` and confirm the tool cannot read a file in the directory from step 1.
+
+### Use a T3 Worktree
+
+On a personal machine, [T3 setup](t3.json) runs `mise run setup:worktree`. It runs the usual project
+setup and links a Git worktree at `managed-private/` if the source is active and checked out
+locally. It uses the public worktree's branch name, starting a new branch at the private checkout's
+current commit or reusing an existing branch. Uncommitted changes stay in the live checkout.
+Existing directories are left alone.
+
+Set `DOTFILES_WORKTREE_SOURCES` in T3's environment to override the default with a space-separated
+list of active source names. An empty value disables linking. Work machines link nothing by default.
+Only opt in to `work` where tools may read the additional checkout.
+
+Commit and merge each repository separately. By default, `dotfiles` uses chezmoi's live checkouts
+even when you run it from a T3 worktree. After merging, run `dotfiles update` on each machine. To
+bring in a change to private targets alone, run `dotfiles --source private update`.
+
+When the thread settles, `mise run cleanup:worktree` removes clean worktrees created by setup and
+retains their branches. It keeps independent checkouts, detached worktrees, and worktrees with
+changes, untracked files or ignored files.
 
 ### Work in a Secondary Source
 

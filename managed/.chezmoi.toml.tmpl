@@ -34,9 +34,18 @@ color_theme = {{ promptChoiceOnce . "color_theme" "Color theme" $themes "catppuc
 {{- $gitWorkEmail := promptStringOnce . "git_work_email" "Work Git email" }}
 git_work_name = {{ $gitWorkName | quote }}
 git_work_email = {{ $gitWorkEmail | quote }}
-{{- /* Secondary sources that dotfiles applies; an empty URL is inactive. */}}
-{{- $workSource := promptStringOnce . "dotfiles_sources.work" "Work dotfiles source Git URL (empty for none)" }}
+{{- end }}
 
 [data.dotfiles_sources]
-work = {{ $workSource | quote }}
+{{- if $workMachine }}
+work = {{ promptStringOnce . "dotfiles_sources.work" "Work dotfiles source Git URL (empty for none)" | quote }}
+{{- else }}
+private = {{ promptStringOnce . "dotfiles_sources.private" "Private dotfiles source Git URL (empty for none)" "" | quote }}
+{{- end }}
+{{- /* Keep manually registered sources when init refreshes the machine's default entry. */}}
+{{- $default := ternary "work" "private" $workMachine }}
+{{- range $name, $url := (get . "dotfiles_sources" | default dict) }}
+{{- if ne $name $default }}
+{{ $name | quote }} = {{ $url | quote }}
+{{- end }}
 {{- end }}

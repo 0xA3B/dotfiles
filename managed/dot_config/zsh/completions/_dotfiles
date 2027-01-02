@@ -1,0 +1,40 @@
+#compdef dotfiles
+
+_dotfiles() {
+  local -a verbs flags names
+  verbs=(init update apply diff status)
+  flags=(-n --dry-run -v --verbose --force)
+  local index=2
+  if ((CURRENT == 2)) && [[ $words[2] == --source=* ]]; then
+    compset -P '--source='
+    names=(${(f)"$(command dotfiles sources 2>/dev/null)"})
+    compadd -- "${names[@]}"
+    return
+  elif [[ $words[2] == --source ]]; then
+    if ((CURRENT == 3)); then
+      names=(${(f)"$(command dotfiles sources 2>/dev/null)"})
+      compadd -- "${names[@]}"
+      return
+    fi
+    index=4
+  elif [[ $words[2] == --source=* ]]; then
+    index=3
+  fi
+
+  if ((CURRENT == index)); then
+    if ((index == 2)); then
+      compadd -- --source --help sources "${verbs[@]}"
+    else
+      compadd -- "${verbs[@]}" add edit forget managed source-path target-path
+    fi
+  elif ((index > 2)); then
+    compadd -- "${flags[@]}"
+    _files
+  elif [[ $words[2] == init ]]; then
+    compadd -- --apply "${flags[@]}"
+  else
+    compadd -- "${flags[@]}"
+  fi
+}
+
+_dotfiles "$@"

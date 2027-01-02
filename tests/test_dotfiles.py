@@ -23,7 +23,7 @@ URL = "https://git.example.invalid/dotfiles-work.git"
 class _FakeTools:
     """Stand-in for chezmoi and git that records every mutating call.
 
-    Calls name their source by the --source checkout, or "personal" without one.
+    Calls name their source by the --source checkout, or "primary" without one.
     """
 
     def __init__(self, root: Path, data: dict[str, object]) -> None:
@@ -47,15 +47,15 @@ class _FakeTools:
         self.calls.append(args)
         if args[:2] == ["git", "clone"]:
             if self.clone_exit == 0:
-                checkout = Path(args[3])
+                checkout = Path(args[-1])
                 (checkout / ".git").mkdir(parents=True)
                 for name, text in self.clone_files.items():
                     (checkout / name).write_text(text)
             return subprocess.CompletedProcess(args, self.clone_exit)
         # chezmoi takes the last --source, so the fake does too.
         sources = [arg.removeprefix("--source=") for arg in args if arg.startswith("--source=")]
-        source = Path(sources[-1]).name.removeprefix("managed-") if sources else "personal"
-        if source == "personal" and args[1] == "init" and self.data_after_init is not None:
+        source = Path(sources[-1]).name.removeprefix("managed-") if sources else "primary"
+        if source == "primary" and args[1] == "init" and self.data_after_init is not None:
             self.data = self.data_after_init
         if args[1] == "update":
             for name, text in self.pulled_files.get(source, {}).items():
@@ -100,11 +100,11 @@ def secondary(repo: Path, config_home: Path, name: str, *args: str) -> list[str]
     ]
 
 
-def test_apply_runs_personal_then_each_secondary_with_its_own_source_and_state(
+def test_apply_runs_primary_then_each_secondary_with_its_own_source_and_state(
     tools: _FakeTools, repo: Path, config_home: Path
 ) -> None:
     # "chezmoi --source <repo>/managed-<name> --persistent-state
-    # ~/.config/chezmoi/chezmoistate-<name>.boltdb"; "personal first".
+    # ~/.config/chezmoi/chezmoistate-<name>.boltdb"; "primary first".
     checkout(repo, "work")
 
     assert dotfiles.main(["apply"]) == 0
@@ -138,13 +138,13 @@ def test_aggregate_verbs_reject_other_arguments(
     assert tools.calls == []
     err = capsys.readouterr().err
     assert f"got {arg!r}" in err
-    assert "dotfiles <source>" in err
+    assert "dotfiles --source <source>" in err
 
 
-def test_secondaries_run_alphabetically_after_personal(
+def test_secondaries_run_alphabetically_after_primary(
     tools: _FakeTools, repo: Path, config_home: Path
 ) -> None:
-    # "run personal then secondaries alphabetically".
+    # "run primary then secondaries alphabetically".
     tools.data = {"dotfiles_sources": {"work": URL, "alpha": URL}}
     checkout(repo, "work")
     checkout(repo, "alpha")
@@ -159,7 +159,7 @@ def test_secondaries_run_alphabetically_after_personal(
 
 
 @pytest.mark.parametrize("data", [{}, {"dotfiles_sources": {}}], ids=["no-key", "no-sources"])
-def test_machine_without_secondary_sources_runs_personal_only(
+def test_machine_without_secondary_sources_runs_primary_only(
     tools: _FakeTools, data: dict[str, object]
 ) -> None:
     tools.data = data
@@ -191,22 +191,22 @@ def test_checkout_without_active_entry_is_skipped_with_a_warning(
     [("init", []), ("update", ["--apply=false"]), ("apply", [])],
     ids=["init", "update", "apply"],
 )
-def test_mutating_verb_stops_when_personal_fails(
+def test_mutating_verb_stops_when_primary_fails(
     tools: _FakeTools, repo: Path, verb: str, flags: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # "init, update, apply: if personal fails, stop, run no secondary, exit nonzero".
+    # "init, update, apply: if primary fails, stop, run no secondary, exit nonzero".
     checkout(repo, "work")
-    tools.exit_codes["personal"] = 1
+    tools.exit_codes["primary"] = 1
 
     assert dotfiles.main([verb]) == 1
 
     assert tools.calls == [["chezmoi", verb, *flags]]
-    assert capsys.readouterr().err.splitlines()[-1] == f"dotfiles: personal: {verb} failed (exit 1)"
+    assert capsys.readouterr().err.splitlines()[-1] == f"dotfiles: primary: {verb} failed (exit 1)"
 
 
-def test_failed_personal_init_clones_nothing(tools: _FakeTools) -> None:
-    # "init, update, apply: if personal fails, stop, run no secondary".
-    tools.exit_codes["personal"] = 1
+def test_failed_primary_init_clones_nothing(tools: _FakeTools) -> None:
+    # "init, update, apply: if primary fails, stop, run no secondary".
+    tools.exit_codes["primary"] = 1
 
     assert dotfiles.main(["init"]) == 1
 
@@ -234,19 +234,19 @@ def test_failing_secondary_does_not_stop_the_others(
 
 
 @pytest.mark.parametrize("verb", ["diff", "status"])
-def test_read_only_verb_continues_past_personal_failure(
+def test_read_only_verb_continues_past_primary_failure(
     tools: _FakeTools, repo: Path, config_home: Path, verb: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # "diff, status: read-only, so continue past any failure."
     checkout(repo, "work")
-    tools.exit_codes["personal"] = 1
+    tools.exit_codes["primary"] = 1
     tools.exit_codes["work"] = 1
 
     assert dotfiles.main([verb]) == 1
 
     assert tools.calls == [["chezmoi", verb], secondary(repo, config_home, "work", verb)]
     assert capsys.readouterr().err.splitlines()[-2:] == [
-        f"dotfiles: personal: {verb} failed (exit 1)",
+        f"dotfiles: primary: {verb} failed (exit 1)",
         f"dotfiles: work: {verb} failed (exit 1)",
     ]
 
@@ -279,7 +279,7 @@ def test_secondary_shipping_a_config_template_is_refused(
     assert err.splitlines()[-1] == f"dotfiles: work: apply failed (ships .chezmoi.{fmt}.tmpl)"
 
 
-def test_init_reads_sources_after_personal_init_then_clones_and_applies(
+def test_init_reads_sources_after_primary_init_then_clones_and_applies(
     tools: _FakeTools, repo: Path, config_home: Path
 ) -> None:
     # "run chezmoi init (no args; picks up new *Once prompts) ... Then for each active source
@@ -292,7 +292,7 @@ def test_init_reads_sources_after_personal_init_then_clones_and_applies(
 
     assert tools.calls == [
         ["chezmoi", "init"],
-        ["git", "clone", URL, str(repo / "managed-work")],
+        ["git", "clone", "--", URL, str(repo / "managed-work")],
         secondary(repo, config_home, "work", "apply"),
     ]
 
@@ -312,7 +312,7 @@ def test_init_retries_a_clone_that_left_an_empty_directory(tools: _FakeTools, re
 
     assert dotfiles.main(["init"]) == 0
 
-    assert ["git", "clone", URL, str(repo / "managed-work")] in tools.calls
+    assert ["git", "clone", "--", URL, str(repo / "managed-work")] in tools.calls
 
 
 def test_init_guards_a_fresh_clone_before_applying_it(
@@ -324,7 +324,10 @@ def test_init_guards_a_fresh_clone_before_applying_it(
 
     assert dotfiles.main(["init"]) == 1
 
-    assert tools.calls == [["chezmoi", "init"], ["git", "clone", URL, str(repo / "managed-work")]]
+    assert tools.calls == [
+        ["chezmoi", "init"],
+        ["git", "clone", "--", URL, str(repo / "managed-work")],
+    ]
     assert capsys.readouterr().err.splitlines()[-1] == (
         "dotfiles: work: init failed (ships .chezmoi.toml.tmpl)"
     )
@@ -352,7 +355,7 @@ def test_update_clones_missing_sources_then_updates_every_source(
     assert tools.calls == [
         ["chezmoi", "update", "-v", "--apply=false"],
         secondary(repo, config_home, "alpha", "update", "-v", "--apply=false"),
-        ["git", "clone", URL, str(repo / "managed-work")],
+        ["git", "clone", "--", URL, str(repo / "managed-work")],
         secondary(repo, config_home, "work", "update", "-v", "--apply=false"),
         ["chezmoi", "apply", "-v"],
         secondary(repo, config_home, "alpha", "apply", "-v"),
@@ -363,12 +366,9 @@ def test_update_clones_missing_sources_then_updates_every_source(
 def test_passthrough_sets_source_and_state_only(
     tools: _FakeTools, repo: Path, config_home: Path
 ) -> None:
-    # "Passthrough dotfiles <name> <chezmoi args...>: sets --source and --persistent-state only.
-    # Works for a present checkout even when unconfigured."
-    tools.data = {}
     checkout(repo, "work")
 
-    assert dotfiles.main(["work", "diff", "~/.config/fish/work/env.fish"]) == 0
+    assert dotfiles.main(["--source", "work", "diff", "~/.config/fish/work/env.fish"]) == 0
 
     assert tools.calls == [
         secondary(repo, config_home, "work", "diff", "~/.config/fish/work/env.fish")
@@ -380,7 +380,7 @@ def test_passthrough_runs_the_config_template_guard(
 ) -> None:
     (checkout(repo, "work") / ".chezmoi.jsonc.tmpl").write_text("")
 
-    assert dotfiles.main(["work", "apply"]) == 1
+    assert dotfiles.main(["--source", "work", "apply"]) == 1
 
     assert tools.calls == []
     assert "managed-work/.chezmoi.jsonc.tmpl" in capsys.readouterr().err
@@ -389,47 +389,33 @@ def test_passthrough_runs_the_config_template_guard(
 @pytest.mark.parametrize(
     ("argv", "message"),
     [
-        (["work", "purge"], "refusing purge"),
-        (["work", "--config", "other.toml", "purge"], "refusing purge"),
-        (["work", "init"], "use dotfiles init"),
-        (["work", "-v", "init", "--purge"], "use dotfiles init"),
-        (["work", "--config", "other.toml", "init"], "use dotfiles init"),
-        (["work", "apply", "--", "--source=/elsewhere"], "refusing --"),
-        (["work", "apply", "--init"], "refusing --init"),
-        (["work", "apply", "--init=true"], "refusing --init"),
-        (["personal", "apply"], "use chezmoi"),
-        (["missing", "apply"], "no checkout at"),
-        (["-x", "apply"], "invalid source name"),
-        ([".hidden", "apply"], "invalid source name"),
-        (["../managed-work", "apply"], "invalid source name"),
-        (["work/../x", "apply"], "invalid source name"),
-        (["work.x", "apply"], "invalid source name"),
+        (["work", "diff"], "--source"),
+        (["private", "apply"], "--source"),
+        (["add", "file"], "--source"),
+        (["--source"], "usage"),
+        (["--sour", "primary", "apply"], "usage"),
+        (["--source=work", "--source=primary", "apply"], "usage"),
+        (["--source", "work", "apply", "--", "--verbose"], "refusing --"),
+        (["--source=", "status"], "invalid source name"),
+        (["--source", "work"], "usage"),
+        (["--source", "primary", "-1"], "usage"),
+        (["--source", "work", "purge"], "refusing purge"),
+        (["--source", "primary", "purge"], "refusing purge"),
+        (["--source", "work", "init", "--purge"], "--purge"),
+        (["--source", "work", "apply", "--", "--source=/elsewhere"], "refusing --"),
+        (["--source", "work", "apply", "--init"], "refusing --init"),
+        (["--source", "work", "apply", "--init=true"], "refusing --init"),
+        (["--source", "work", "--source", "primary", "apply"], "usage"),
+        (["--source", "missing", "apply"], "inactive"),
+        (["--source", "../managed-work", "apply"], "invalid source name"),
+        (["--source", "work/../x", "apply"], "invalid source name"),
+        (["--source", "work.x", "apply"], "invalid source name"),
         ([], "usage"),
-    ],
-    ids=[
-        "purge",
-        "purge-after-a-flag-value",
-        "init",
-        "init-after-a-flag",
-        "init-after-a-flag-value",
-        "end-of-flags",
-        "init-flag",
-        "init-flag-with-value",
-        "personal",
-        "missing-checkout",
-        "leading-dash",
-        "leading-dot",
-        "escapes-the-repo",
-        "escapes-after-a-valid-start",
-        "invalid-tail",
-        "no-arguments",
     ],
 )
 def test_passthrough_usage_errors(
     tools: _FakeTools, repo: Path, argv: list[str], message: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # "Refuses purge with a clear error. Personal is not addressable (dotfiles personal is an
-    # error; use chezmoi)." init would clone and prompt outside dotfiles init.
     checkout(repo, "work")
 
     assert dotfiles.main(argv) == 2
@@ -452,14 +438,22 @@ def test_registry_name_that_escapes_the_repo_fails_that_source(
     )
 
 
-@pytest.mark.parametrize("flag", ["-h", "--help"])
+@pytest.mark.parametrize("args", [["-h"], ["--help"], ["--source", "primary", "--help"]])
 def test_help_prints_usage(
-    tools: _FakeTools, flag: str, capsys: pytest.CaptureFixture[str]
+    tools: _FakeTools, args: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert dotfiles.main([flag]) == 0
+    assert dotfiles.main(args) == 0
 
     assert tools.calls == []
-    assert "usage: dotfiles" in capsys.readouterr().out
+    help_text = capsys.readouterr().out
+    assert "usage: dotfiles" in help_text
+    assert "--source NAME" in help_text
+    assert "sources" in help_text
+
+
+def test_scoped_command_keeps_chezmoi_help_and_flags(tools: _FakeTools) -> None:
+    assert dotfiles.main(["--source=primary", "diff", "--help", "-v"]) == 0
+    assert tools.calls == [["chezmoi", "diff", "--help", "-v"]]
 
 
 @pytest.mark.parametrize("flag", ["-n", "--dry-run"])
@@ -490,7 +484,7 @@ def test_init_forwards_flags_to_the_fresh_clone_apply(
 
     assert tools.calls == [
         ["chezmoi", "init", "-v", "--force"],
-        ["git", "clone", URL, str(repo / "managed-work")],
+        ["git", "clone", "--", URL, str(repo / "managed-work")],
         secondary(repo, config_home, "work", "apply", "-v", "--force"),
     ]
 
@@ -499,7 +493,7 @@ def test_passthrough_returns_chezmoi_exit_code(tools: _FakeTools, repo: Path) ->
     checkout(repo, "work")
     tools.exit_codes["work"] = 3
 
-    assert dotfiles.main(["work", "apply"]) == 3
+    assert dotfiles.main(["--source", "work", "apply"]) == 3
 
 
 def test_missing_chezmoi_is_reported(
@@ -549,18 +543,66 @@ def test_failed_apply_after_a_fresh_clone_points_at_apply(
 
 @pytest.mark.parametrize(
     "override",
-    [["--source=/elsewhere"], ["-S", "/elsewhere"], ["--persistent-state=x.boltdb"]],
-    ids=["long", "short", "state"],
+    [
+        ["--source=/elsewhere"],
+        ["-S", "/elsewhere"],
+        ["--persistent-state=x.boltdb"],
+        ["--config=other"],
+        ["-vcother"],
+        ["-vS/elsewhere"],
+    ],
+    ids=["long", "short", "state", "config", "short-config", "short-source"],
 )
-def test_passthrough_source_and_state_outvote_a_user_override(
-    tools: _FakeTools, repo: Path, config_home: Path, override: list[str]
+@pytest.mark.parametrize("name", ["primary", "work"])
+def test_cannot_override_selection(
+    tools: _FakeTools, repo: Path, name: str, override: list[str]
 ) -> None:
-    # "sets --source and --persistent-state"; chezmoi takes the last value of a repeated flag.
     checkout(repo, "work")
+    assert dotfiles.main(["--source", name, "apply", *override]) == 2
+    assert tools.calls == []
 
-    assert dotfiles.main(["work", *override, "apply"]) == 0
 
-    assert tools.calls == [secondary(repo, config_home, "work", *override, "apply")]
+def test_primary_uses_default_state(tools: _FakeTools) -> None:
+    assert dotfiles.main(["--source=primary", "diff", "~/.gitconfig"]) == 0
+    assert tools.calls == [["chezmoi", "diff", "~/.gitconfig"]]
+
+
+def test_scoped_init_only_clones_the_selected_source(
+    tools: _FakeTools, repo: Path, config_home: Path
+) -> None:
+    tools.data = {"dotfiles_sources": {"private": URL, "work": URL}}
+    assert dotfiles.main(["--source", "private", "init"]) == 0
+    assert tools.calls == [
+        ["git", "clone", "--", URL, str(repo / "managed-private")],
+        secondary(repo, config_home, "private", "apply"),
+    ]
+    tools.calls.clear()
+    assert dotfiles.main(["--source=private", "init"]) == 0
+    assert tools.calls == []
+
+
+def test_scoped_update_checks_the_pulled_checkout_before_apply(
+    tools: _FakeTools, repo: Path, config_home: Path
+) -> None:
+    checkout(repo, "work")
+    tools.pulled_files["work"] = {".chezmoi.toml.tmpl": ""}
+    assert dotfiles.main(["--source=work", "update"]) == 1
+    assert tools.calls == [secondary(repo, config_home, "work", "update", "--apply=false")]
+
+
+def test_inactive_checkout_cannot_be_selected(tools: _FakeTools, repo: Path) -> None:
+    checkout(repo, "old")
+    tools.data = {"dotfiles_sources": {"old": ""}}
+    assert dotfiles.main(["--source=old", "status"]) == 2
+    assert tools.calls == []
+
+
+def test_source_names_exclude_urls_and_inactive_entries(
+    tools: _FakeTools, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tools.data = {"dotfiles_sources": {"work": URL, "private": URL, "old": ""}}
+    assert dotfiles.main(["sources"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["primary", "private", "work"]
 
 
 def test_config_template_under_chezmoiroot_is_refused(
@@ -572,7 +614,7 @@ def test_config_template_under_chezmoiroot_is_refused(
     (source / "home").mkdir()
     (source / "home" / ".chezmoi.toml.tmpl").write_text("")
 
-    assert dotfiles.main(["work", "apply"]) == 1
+    assert dotfiles.main(["--source", "work", "apply"]) == 1
 
     assert tools.calls == []
     assert "managed-work/home/.chezmoi.toml.tmpl" in capsys.readouterr().err
@@ -625,3 +667,53 @@ def test_update_refuses_an_unsafe_checkout_before_pull(
     assert dotfiles.main(["update"]) == 1
     assert tools.calls == [["chezmoi", "update", "--apply=false"]]
     assert f"work: update failed ({reason}" in capsys.readouterr().err
+
+
+def test_init_apply_prepares_all_checkouts_before_applying(
+    tools: _FakeTools, repo: Path, config_home: Path
+) -> None:
+    checkout(repo, "work")
+    tools.data_after_init = {"dotfiles_sources": {"work": URL, "private": URL}}
+    assert dotfiles.main(["init", "--apply"]) == 0
+    assert tools.calls == [
+        ["chezmoi", "init"],
+        ["git", "clone", "--", URL, str(repo / "managed-private")],
+        ["chezmoi", "apply"],
+        secondary(repo, config_home, "private", "apply"),
+        secondary(repo, config_home, "work", "apply"),
+    ]
+
+
+def test_bootstrap_stops_before_apply_if_clone_fails(tools: _FakeTools) -> None:
+    tools.clone_exit = 128
+    assert dotfiles.main(["init", "--apply"]) == 1
+    assert [call[1] for call in tools.calls] == ["init", "clone"]
+
+
+def test_bootstrap_does_not_apply_an_unsafe_existing_source(tools: _FakeTools, repo: Path) -> None:
+    (checkout(repo, "work") / ".chezmoi.toml.tmpl").touch()
+    assert dotfiles.main(["init", "--apply"]) == 1
+    assert tools.calls == [["chezmoi", "init"]]
+
+
+@pytest.mark.parametrize("wsl", [False, True])
+@pytest.mark.parametrize(
+    "url", ["git@github.com:example/private.git", "ssh://git@github.com/example/private.git"]
+)
+def test_bootstrap_prepares_github_auth_before_private_clone(
+    tools: _FakeTools, repo: Path, monkeypatch: pytest.MonkeyPatch, url: str, *, wsl: bool
+) -> None:
+    home = repo.parent / "home"
+    monkeypatch.setenv("HOME", str(home))
+    tools.data = {"wsl": wsl, "dotfiles_sources": {"private": url}}
+    assert dotfiles.main(["init", "--apply"]) == 0
+    prepare = tools.calls[1]
+    assert prepare[:2] == ["chezmoi", "apply"]
+    assert "--parent-dirs" in prepare
+    assert "--exclude=scripts" in prepare
+    assert str(home / ".ssh/github_known_hosts") in prepare
+    assert str(home / ".ssh/keys/github-personal.pub") in prepare
+    assert (str(home / ".local/libexec/git-ssh-wsl.sh") in prepare) is wsl
+    assert (str(home / ".gitconfig") in prepare) is wsl
+    assert (str(home / ".ssh/config") in prepare) is not wsl
+    assert tools.calls[2][:2] == ["git", "clone"]
