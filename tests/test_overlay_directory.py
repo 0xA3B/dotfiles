@@ -61,8 +61,8 @@ def test_reads_primary_overlays_by_name_then_each_active_secondary_source(repo: 
     write(old / OVERLAY_DIRECTORY / "50-old.jsonc", '{"old": true}\n')
 
     assert read_overlay_directory(MODIFY_SCRIPT).managed == [
-        (f"personal:{OVERLAY_DIRECTORY}/10-first.jsonc.tmpl", '{"flavor": "dark"}\n'),
-        (f"personal:{OVERLAY_DIRECTORY}/20-later.jsonc", '{"b": 2}\n'),
+        (f"primary:{OVERLAY_DIRECTORY}/10-first.jsonc.tmpl", '{"flavor": "dark"}\n'),
+        (f"primary:{OVERLAY_DIRECTORY}/20-later.jsonc", '{"b": 2}\n'),
         (f"work:{OVERLAY_DIRECTORY}/50-work.jsonc.tmpl", '{"team": "sre"}'),
     ]
 
@@ -72,7 +72,7 @@ def test_names_the_overlay_directory_after_a_dot_file_target(repo: Path) -> None
     write(repo / "managed/dot_apprc.d/10-core.jsonc", "{}\n")
 
     assert read_overlay_directory("modify_private_dot_apprc").managed == [
-        ("personal:dot_apprc.d/10-core.jsonc", "{}\n"),
+        ("primary:dot_apprc.d/10-core.jsonc", "{}\n"),
     ]
 
 
@@ -85,7 +85,7 @@ def test_reads_only_the_primary_source_when_no_secondary_source_is_configured(
     write(repo / "managed" / OVERLAY_DIRECTORY / "10-core.jsonc", "{}\n")
 
     assert read_overlay_directory(MODIFY_SCRIPT).managed == [
-        (f"personal:{OVERLAY_DIRECTORY}/10-core.jsonc", "{}\n"),
+        (f"primary:{OVERLAY_DIRECTORY}/10-core.jsonc", "{}\n"),
     ]
 
 
@@ -141,7 +141,7 @@ def test_a_secondary_checkout_without_the_overlay_directory_supplies_nothing(rep
     (work / "home").mkdir()
 
     assert read_overlay_directory(MODIFY_SCRIPT).managed == [
-        (f"personal:{OVERLAY_DIRECTORY}/10-core.jsonc", "{}\n"),
+        (f"primary:{OVERLAY_DIRECTORY}/10-core.jsonc", "{}\n"),
     ]
 
 
@@ -150,7 +150,7 @@ def test_accepts_an_overlay_directory_that_holds_only_hidden_files(repo: Path) -
     write(add_checkout(repo, "work") / OVERLAY_DIRECTORY / ".keep", "")
 
     assert read_overlay_directory(MODIFY_SCRIPT).managed == [
-        (f"personal:{OVERLAY_DIRECTORY}/10-core.jsonc", "{}\n"),
+        (f"primary:{OVERLAY_DIRECTORY}/10-core.jsonc", "{}\n"),
     ]
 
 
@@ -371,7 +371,7 @@ def test_directory_separates_removals_from_managed_settings(repo: Path) -> None:
     write(work / OVERLAY_DIRECTORY / "10.remove.json", '{"old":1}')
     write(work / OVERLAY_DIRECTORY / "20.remove.jsonc.tmpl", '{"theme":"{{ .flavor }}"}')
     overlays = read_overlay_directory(MODIFY_SCRIPT)
-    assert overlays.managed == [(f"personal:{OVERLAY_DIRECTORY}/10.json", '{"keep":true}')]
+    assert overlays.managed == [(f"primary:{OVERLAY_DIRECTORY}/10.json", '{"keep":true}')]
     assert overlays.removals == [
         (f"work:{OVERLAY_DIRECTORY}/10.remove.json", '{"old":1}'),
         (f"work:{OVERLAY_DIRECTORY}/20.remove.jsonc.tmpl", '{"theme":"dark"}'),
@@ -405,4 +405,13 @@ def test_undecodable_removal_names_the_source(repo: Path) -> None:
     with pytest.raises(
         ChezmoiModifyError, match=re.escape(f"work:{OVERLAY_DIRECTORY}/{path.name}")
     ):
+        read_overlay_directory(MODIFY_SCRIPT)
+
+
+def test_reserved_name_cannot_supply_secondary_overlays(repo: Path) -> None:
+    write(
+        repo.parent / "chezmoi.toml", '[data.dotfiles_sources]\nprimary = "git@example.invalid:x"\n'
+    )
+    add_checkout(repo, "primary")
+    with pytest.raises(ChezmoiModifyError, match="invalid secondary source name"):
         read_overlay_directory(MODIFY_SCRIPT)
