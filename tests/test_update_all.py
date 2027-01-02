@@ -71,9 +71,9 @@ def test_update_all_runs_the_work_hook_before_every_update(bin_dir: Path, tmp_pa
         "brew update",
         "brew upgrade --no-ask",
         "brew cleanup",
-        "bat cache --clear",
         "mise upgrade --global",
         "mise reshim",
+        "bat cache --clear",
         "uv tool upgrade --all",
         "update-vscode-extensions",
     ]
@@ -138,3 +138,16 @@ def test_update_all_finishes_every_step_and_reports_the_failed_ones(
     assert result.stderr.endswith(
         "Failed steps:\n  Work steps\n  Homebrew\n  mise tools\n  uv tools\n  VS Code extensions\n"
     )
+
+
+def test_headless_update_ignores_inherited_windows_code(bin_dir: Path, tmp_path: Path) -> None:
+    (bin_dir / "update-vscode-extensions").unlink()
+    (bin_dir / "update-brew").unlink()
+    result, calls = run_update_all(bin_dir, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert calls == [
+        "mise upgrade --global",
+        "mise reshim",
+        "bat cache --clear",
+        "uv tool upgrade --all",
+    ]

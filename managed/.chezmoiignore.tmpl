@@ -70,18 +70,59 @@ Code/work
 {{- end }}
 
 # The unattended update agent runs only on personal Macs. Work tools usually need the VPN.
-{{- if or .work_machine (ne .chezmoi.os "darwin") }}
+{{- if or .work_machine (get . "headless") (ne .chezmoi.os "darwin") }}
 .local/bin/update-all-unattended
 Library/LaunchAgents
 Library/LaunchAgents/**
 50-load-update-agent.sh
 {{- end }}
 
-# OS specific ignores
+{{- if or .work_machine (ne .chezmoi.os "linux") }}
+.config/systemd/user/update-all.*
+.config/systemd/user/timers.target.wants
+.config/systemd/user/timers.target.wants/**
+55-load-update-timer.sh
+{{- end }}
+
+{{- if ne .chezmoi.os "linux" }}
+.config/systemd
+.config/systemd/**
+.config/user-tmpfiles.d
+.config/user-tmpfiles.d/**
+54-pnpm-locks.sh
+.local/bin/gh-login
+.local/bin/keyring-unlock
+{{- end }}
+{{- if not (get . "wsl") }}
+.local/libexec/git-ssh-wsl.sh
+.local/libexec/gh-clipboard
+.local/libexec/gh-clipboard/**
+{{- end }}
+
+# Missing role flags retain the existing desktop behavior until the next init.
+{{- $headless := get . "headless" }}
 {{- if ne .chezmoi.os "darwin" }}
-Library/Application Support/Code/User/settings.json
+# Preserve the distro's Bash startup and any local installer additions.
+.bashrc
 .config/homebrew
 .config/homebrew/**
+.config/fish/conf.d/00-homebrew.fish
+.config/zsh/conf.d/00-homebrew.zsh
+.local/bin/update-brew
+10-brew-bundle.sh
+{{- end }}
+{{- if or $headless (ne .chezmoi.os "darwin") }}
+Library
+Library/**
 .config/rex
 .config/rex/**
+.local/bin/update-vscode-extensions
+40-install-vscode-extensions.sh
+60-macos-defaults.sh
+{{- end }}
+{{- if $headless }}
+.config/ghostty
+.config/ghostty/**
+.config/zed
+.config/zed/**
 {{- end }}

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Keep the bus visible to gh even when invoked directly outside a login shell.
+set -eu
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${XDG_RUNTIME_DIR}/bus}"
+keyring-unlock
+
+set -- auth login --hostname github.com --git-protocol ssh --skip-ssh-key --web
+# Only WSL gets this adapter. Agent environments can omit WSL_DISTRO_NAME and Windows PATH.
+if [ -x "${HOME}/.local/libexec/gh-clipboard/xclip" ]; then
+  export PATH="${PATH}:/mnt/c/Windows/System32:/mnt/c/Windows"
+  if [ -z "${GH_BROWSER:-}${BROWSER:-}" ] && [ -z "$(gh config get browser)" ] && command -v rundll32.exe >/dev/null; then
+    export GH_BROWSER="rundll32.exe url.dll,FileProtocolHandler"
+  fi
+  if command -v clip.exe >/dev/null; then
+    unset WAYLAND_DISPLAY
+    export PATH="${HOME}/.local/libexec/gh-clipboard:${PATH}"
+    set -- "$@" --clipboard
+  fi
+fi
+exec gh "$@"

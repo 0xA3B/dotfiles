@@ -2,7 +2,9 @@
 set -eu
 
 # Install the tools in the machine-wide mise config whenever it changes. Its name sorts it after
-# the Brewfile install, which provides mise, and before the scripts that use mise tools.
+# the macOS Brewfile install, and before the scripts that use mise tools.
+# linux: {{ includeTemplate "dot_config/mise/conf.d/linux.toml.tmpl" . | sha256sum }}
+# server: {{ includeTemplate "dot_config/mise/conf.d/server.toml.tmpl" . | sha256sum }}
 # config.toml hash: {{ include "dot_config/mise/config.toml" | sha256sum }}
 
 if ! command -v mise >/dev/null 2>&1; then
@@ -10,4 +12,5 @@ if ! command -v mise >/dev/null 2>&1; then
   exit 0
 fi
 
+cd "${HOME}"
 mise install

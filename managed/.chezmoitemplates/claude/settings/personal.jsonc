@@ -29,7 +29,7 @@
     "DISABLE_TELEMETRY": "1",
     "DISABLE_ERROR_REPORTING": "1",
     "DISABLE_FEEDBACK_COMMAND": "1",
-    // Homebrew updates the binary. Turning off the built-in updater also stops plugin
+    // Use Homebrew, mise or a manual standalone upgrade. Disabling CLI updates stops plugin
     // auto-updates, so FORCE_AUTOUPDATE_PLUGINS turns them back on.
     "DISABLE_AUTOUPDATER": "1",
     "FORCE_AUTOUPDATE_PLUGINS": "1",

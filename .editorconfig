@@ -60,6 +60,9 @@ max_line_length = off
 [managed/dot_config/tmux/tmux.conf.tmpl]
 shell_variant = bash
 
+[managed/dot_local/libexec/gh-clipboard/executable_xclip]
+shell_variant = posix
+
 [managed/dot_config/zsh/completions/_*]
 shell_variant = zsh
 
@@ -69,5 +72,5 @@ shell_variant = bash
 [managed/dot_zshrc]
 shell_variant = zsh
 
-[managed/dot_local/bin/{executable_dotfiles,executable_tmx,executable_update-vscode-extensions}]
+[managed/dot_local/bin/{executable_dotfiles,executable_keyring-unlock,executable_tmx,executable_update-vscode-extensions}]
 indent_size = 4

@@ -1,0 +1,10 @@
+[Unit]
+Description=Upgrade user tools with update-all
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h
+Environment="PATH=%h/.local/bin:%h/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin"
+Environment=MISE_YES=1
+ExecStart=%h/.local/bin/update-all
+TimeoutStartSec=45min

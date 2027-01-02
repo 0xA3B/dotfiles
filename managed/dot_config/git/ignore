@@ -113,6 +113,8 @@ tags
 # Claude local settings and files
 CLAUDE.local.md
 **/.claude/*.local.json
+# Claude checks for this exact entry before appending it at startup.
+**/.claude/settings.local.json
 **/.claude/**/*.log
 **/.claude/.cc-writes/
 

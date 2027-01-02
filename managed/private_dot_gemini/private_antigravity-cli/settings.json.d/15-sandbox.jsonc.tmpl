@@ -2,7 +2,7 @@
 {{- /* Antigravity derives sandbox read-write mounts from write_file(<abs-path>) and outbound
        network allowlists from read_url(<domain>) inside permissions.allow. */ -}}
 {{- $home := .chezmoi.homeDir -}}
-{{- $paths := includeTemplate "agents/writable-paths.json" . | fromJson -}}
+{{- $paths := includeTemplate "agents/writable-paths.json.tmpl" . | fromJson -}}
 {{- $domains := includeTemplate "agents/allowed-domains.json" . | fromJson -}}
 {{- $rules := list -}}
 {{- range $paths -}}

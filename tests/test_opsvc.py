@@ -133,3 +133,35 @@ def test_opsvc_fails_closed_when_keychain_token_is_missing(tmp_path: Path) -> No
     assert result.returncode == 1
     assert "op-automation-token not found in keychain" in result.stderr
     assert not op_log.exists()
+
+
+def test_opsvc_linux_uses_only_automation_entry(tmp_path: Path) -> None:
+    opsvc, prefix, log = _install_opsvc(tmp_path)
+    tools = tmp_path / "tools"
+    _write_executable(
+        tools / "secret-tool",
+        """\
+        #!/bin/sh
+        [ "$*" = "lookup service op-automation-token" ] || exit 1
+        echo fixture
+        """,
+    )
+    _write_executable(tools / "op", "#!/bin/sh\nexit 16\n")
+    managed = tmp_path / ".local/share/mise/installs/1password-cli/latest/op"
+    managed.parent.mkdir(parents=True)
+    shutil.move(prefix / "bin/op", managed)
+    result = _run_opsvc(
+        opsvc, homebrew_prefix=prefix, op_log=log, path_dir=tools, extra_env={"HOME": str(tmp_path)}
+    )
+    assert result.returncode == 0, result.stderr
+    assert log.read_text() == "TOKEN=fixture\nARGS=whoami\n"
+    assert "fixture" not in result.stdout + result.stderr
+
+
+def test_opsvc_linux_fails_closed_on_empty_entry(tmp_path: Path) -> None:
+    opsvc, prefix, log = _install_opsvc(tmp_path)
+    tools = tmp_path / "tools"
+    _write_executable(tools / "secret-tool", "#!/bin/sh\nexit 0\n")
+    result = _run_opsvc(opsvc, homebrew_prefix=prefix, op_log=log, path_dir=tools)
+    assert result.returncode == 1
+    assert not log.exists()

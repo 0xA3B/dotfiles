@@ -38,6 +38,7 @@ extend-exclude = [".venv/", ".cache/", ".local/", "node_modules/"]
 extend-include = [
     "managed/dot_local/bin/executable_dotfiles",
     "managed/dot_local/bin/executable_generate-completions",
+    "managed/dot_local/bin/executable_keyring-unlock",
     "managed/dot_local/bin/executable_tmx",
     "managed/dot_local/bin/executable_update-vscode-extensions",
     "managed/modify_private_dot_npmrc",
@@ -164,6 +165,7 @@ include = [
     "managed/private_dot_codex/modify_private_config.toml",
     "managed/dot_local/bin/executable_dotfiles",
     "managed/dot_local/bin/executable_generate-completions",
+    "managed/dot_local/bin/executable_keyring-unlock",
     "managed/dot_local/bin/executable_tmx",
     "managed/dot_local/bin/executable_update-vscode-extensions",
     "managed/modify_private_dot_npmrc",

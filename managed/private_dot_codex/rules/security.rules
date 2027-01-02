@@ -33,3 +33,19 @@ prefix_rule(
         "security find-generic-password -s example -w",
     ],
 )
+
+prefix_rule(
+    pattern = ["secret-tool"],
+    decision = "prompt",
+    justification = "Review changes to the Linux login keyring.",
+    match = ["secret-tool store service example", "secret-tool clear service example"],
+    not_match = ["opsvc whoami"],
+)
+
+prefix_rule(
+    pattern = ["secret-tool", ["lookup", "search"]],
+    decision = "forbidden",
+    justification = "Use the consuming command instead of printing keyring secrets.",
+    match = ["secret-tool lookup service example", "secret-tool search --all service example"],
+    not_match = ["secret-tool store service example"],
+)

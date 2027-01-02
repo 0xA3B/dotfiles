@@ -6,9 +6,13 @@ explore them for inspiration.
 See the [navigation cheat sheet](docs/keybindings.html) and [keybinding guide](docs/keybindings.md)
 for Vim, Neovim, VS Code, Zed, Rex and tmux.
 
-## Set Up a New Mac
+## Set Up a Machine
 
-On a new Apple silicon Mac, run the bootstrap script in Terminal:
+On an Apple silicon Mac or a current Ubuntu or Debian system, including WSL 2, run this in a
+terminal as your usual user. Linux needs sudo and curl. On WSL run it inside the distribution, with
+the repository and projects on the Linux filesystem. First complete
+[WSL host preparation](#wsl-host-preparation). To skip the optional Linux login keyring on WSL,
+prefix the command with `DOTFILES_KEYRING=0`.
 
 ```sh
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/0xA3B/dotfiles/main/bootstrap.sh)"
@@ -18,15 +22,157 @@ Pass the script to `bash` as an argument, as shown. Do not pipe it into a shell.
 installer, `sudo`, and chezmoi read their prompts from standard input, and a pipe replaces standard
 input with the script.
 
-[`bootstrap.sh`](bootstrap.sh) installs Homebrew and the formulas in `bootstrap_formulas` (mise,
-chezmoi, fish and zsh). It runs `mise bootstrap` to clone this repository into
-`~/.local/share/chezmoi` or fast-forward an existing checkout. Mise registers the selected login
-shell in `/etc/shells`, makes it the login shell and installs the repository's tools.
+[`bootstrap.sh`](bootstrap.sh) installs mise and enough tools to fetch the checkout. On macOS it
+uses Homebrew and installs fish and zsh up front. On Linux it uses apt and the
+[official mise installer](https://mise.jdx.dev/installing-mise.html). Linuxbrew is unnecessary.
+`mise bootstrap` clones this repository into `~/.local/share/chezmoi` or fast-forwards the existing
+checkout. On Linux the [native package list](mise.toml) installs the shells, build tools, OpenSSH
+client, tmux, Vim and sandbox dependencies through apt.
 
-Mise then starts the [bootstrap task](mise.toml), which runs `chezmoi apply --init` with the
-project's Python and uv on `PATH` for the Modify scripts. The apply installs the packages in the
-[Brewfile](#homebrew) and the machine-wide mise tools, creates the `~/Code` directories, writes
-`~/.ssh/config` and sets the managed macOS user defaults.
+Mise sets fish as the login shell and installs the project tools, including chezmoi, uv and Python.
+Its [bootstrap task](mise.toml) runs `chezmoi apply --init`. The apply writes the configuration,
+creates the `~/Code` directories and installs the
+[shared CLI tools](managed/dot_config/mise/config.toml) through mise. macOS also uses the
+[Brewfile](#homebrew).
+
+### Machine settings
+
+[`chezmoi init`](managed/.chezmoi.toml.tmpl) detects WSL from the Linux kernel release and records
+`wsl` locally. It asks once for each independent choice. A personal WSL development server can use
+the following values in `[data]`.
+
+```toml
+work_machine = false
+headless = true
+server = true
+color_theme = "catppuccin"
+```
+
+- `headless` defaults on for WSL. It skips GUI settings and desktop setup, keeping terminal tools,
+  Neovim, agent CLIs' settings and personal T3 preferences. Linux preserves the distribution's
+  `~/.bashrc` and never calls a Windows VS Code launcher during setup or updates.
+- `server` adds btop and duf through
+  [a mise drop-in](managed/dot_config/mise/conf.d/server.toml.tmpl). It starts no services and
+  changes no firewall rules, network settings or SSH listeners.
+- `work_machine` selects work identity and Secondary sources independently of either role.
+
+On an existing installation, run `chezmoi init` once to populate new fields. To change a role, use
+`chezmoi edit-config`, review `chezmoi diff` and run `dotfiles apply`. Ignoring a previously managed
+desktop file does not delete it or uninstall its application.
+
+### WSL host preparation
+
+1. Install Windows OpenSSH Client and 1Password for Windows manually. Enable the SSH agent in
+   1Password under Settings → Developer. Follow
+   [1Password's Windows agent setup](https://developer.1password.com/docs/ssh/agent/) to avoid
+   conflicts with the Windows OpenSSH Authentication Agent.
+2. Leave WSL interoperability enabled. In a WSL terminal, check that `ssh-add.exe -l` lists the
+   fingerprint of your personal GitHub key.
+3. Configure T3 Code Desktop and Rex Server on Windows if you use them. When Windows Rex passes
+   `REX_BLOCK` to WSL and no native Rex command is available, `tmx` opens a Linux tmux session.
+
+The [Git configuration](managed/dot_gitconfig.tmpl) routes personal GitHub SSH operations to Windows
+`ssh.exe` even before cloning a repository. Other Git hosts and ordinary `ssh` commands use Linux
+OpenSSH. The Windows client reads its own SSH config. Git passes it the WSL public key and GitHub
+host keys. The [personal Git include](managed/dot_gitconfig-personal.tmpl) selects
+`op-ssh-sign-wsl.exe` for
+[1Password signing](https://developer.1password.com/docs/ssh/integrations/wsl/) only in personal
+checkout directories. No private keys are copied. Approve requests on the Windows desktop when
+prompted.
+
+If Windows SSH reports bad permissions on `github-personal.pub`, check `ssh-add.exe -l` from that
+same terminal. The public file only selects the key. Check that 1Password is running and offers the
+matching identity before retrying. Never copy the private key into WSL.
+
+After bootstrap, run these checks in the dotfiles checkout:
+
+1. Run `git ls-remote git@github.com:0xA3B/dotfiles.git HEAD`. Expect a commit ID and `HEAD`.
+2. Run `git verify-commit "$(git commit-tree -S -m 'Signing test' 'HEAD^{tree}')"`. Expect a good
+   SSH signature for the personal identity. This creates an unreferenced commit and moves no branch.
+
+If you install 1Password later or the Windows aliases move, run `chezmoi init --apply` from a WSL
+terminal. Remote shells reuse previously discovered paths. After importing or renaming the
+distribution, remove `windows_home_unc` with `chezmoi edit-config` before that command.
+
+### Linux development tools
+
+On personal Linux hosts, [mise](managed/dot_config/mise/conf.d/linux.toml.tmpl) installs Codex,
+Claude Code and Antigravity. If a CLI is already in `~/.local/bin`, its original installer keeps
+managing it. Standalone Claude installations need manual upgrades with `claude update` because the
+shared settings disable automatic CLI upgrades. Sign in to each CLI separately. To switch to mise,
+use the original installer's uninstall procedure and run `chezmoi apply` again.
+
+Claude Code requires a working Linux sandbox. If Ubuntu blocks bubblewrap, see the
+[Claude Code sandbox troubleshooting guide](https://code.claude.com/docs/en/sandbox-troubleshooting).
+A sandbox that blocks the user bus also blocks keyring access. Request approval for the specific
+authenticated command instead of disabling isolation across the session.
+
+On native Linux configure a local SSH agent with the corresponding key. Git uses its standard
+OpenSSH signer there.
+
+### Store GitHub CLI credentials on Linux
+
+This optional setup stores the GitHub CLI's OAuth credentials in [GNOME Keyring](mise.keyring.toml).
+Git uses a separate SSH key. Without a working credential store, `gh` can save credentials in
+plaintext. After WSL or the keyring service restarts, `gh` cannot use the stored login until you
+unlock the keyring. Skip this setup on servers that must run unattended.
+
+The bootstrap includes the keyring packages by default on WSL. To skip them, prefix the
+[bootstrap command](#set-up-a-machine) with `DOTFILES_KEYRING=0`. To include them on native Linux,
+prefix it with `DOTFILES_KEYRING=1`.
+
+To add the keyring to an existing installation:
+
+1. From the checkout, run `mise bootstrap packages apply --env keyring`.
+2. Run `busctl --user list`. If the user bus is unavailable, check that you have a systemd user
+   session. On WSL, follow
+   [Microsoft's systemd setup guide](https://learn.microsoft.com/windows/wsl/systemd).
+3. After the bus is available, run `chezmoi apply`. Open a new shell and restart running agents to
+   pick up the session address.
+
+To sign in on a new or existing installation:
+
+1. Run `keyring-unlock` in a terminal. For a new login keyring, enter a unique nonempty password
+   twice and save it in your password manager. Run `keyring-unlock` again after a restart.
+2. Run `gh-login`, even if you already signed in with plaintext storage. The command checks the
+   default keyring before requesting a device code. On WSL it copies the code to the Windows
+   clipboard when `clip.exe` is available. Paste it only into GitHub's device login page for this
+   request.
+3. Run `gh auth status --active --hostname github.com`. Confirm that the account line ends in
+   `(keyring)`. If it shows `hosts.yml`, run `keyring-unlock`, confirm that it prints
+   `Login keyring unlocked.`, then run `gh-login` and check the status again.
+
+`gh-login` respects your local browser setting. With no browser configured on WSL, it tries the
+Windows default browser. To select a browser such as Ardia, substitute its WSL path below. Keep both
+pairs of quotes so the GitHub CLI treats spaces as part of the path.
+
+```sh
+gh config set browser '"/mnt/c/Program Files/Browser/browser.exe"'
+```
+
+### Use the 1Password Automation vault
+
+Mise installs the Linux 1Password CLI. On Linux, first
+[install the keyring](#store-github-cli-credentials-on-linux). Store the service account token once
+in the unlocked GNOME login keyring. Use a service account limited to the Automation vault. Paste
+the token at the hidden prompt in an interactive terminal.
+
+```sh
+keyring-unlock && secret-tool store --label='1Password Automation' service op-automation-token
+```
+
+After a restart, run `keyring-unlock` before using `opsvc`. Run `opsvc whoami` to check the service
+account. Use `opsvc run -- <command>` for authorized automation. The wrapper reads the token from
+Secret Service on Linux or Keychain on macOS. On macOS, store a generic password named
+`op-automation-token` in Keychain Access. On hosts without a keyring, inject
+`OP_SERVICE_ACCOUNT_TOKEN` at runtime. It takes precedence. Avoid putting it in startup files.
+Windows 1Password still handles WSL Git authentication and signing separately.
+
+### Checkout and updates
+
+Linux uses `update-all` for user tools. Manage apt upgrades separately. To pick up new native
+dependencies, run `mise bootstrap packages apply` in the checkout. To update a standalone mise
+installation, run `mise self-update`.
 
 On personal machines,
 [chezmoi sets up the skills checkout](managed/run_onchange_before_05-skills-checkout.sh) as part of
@@ -42,72 +188,61 @@ dotfiles. Fix the checkout or connection and rerun the apply.
 
 After the apply, `bootstrap.sh` does the following:
 
-- Removes GarageBand, iMovie, and Keynote. macOS can block the removal if Terminal lacks App
-  Management access in System Settings > Privacy & Security.
+- On desktop Macs, removes GarageBand, iMovie, and Keynote. macOS can block the removal if Terminal
+  lacks App Management access in System Settings > Privacy & Security.
 - Trusts the repository's mise config for future use, then installs dependencies and Git hooks with
   `mise run setup`.
 - Sets the repository to push over SSH, as described below.
-- On personal Macs, posts a test notification, so macOS asks now whether to allow notifications from
-  Script Editor, which the [update agent](#unattended-updates) uses to report failures.
+- On personal desktop Macs, posts a test notification, so macOS asks now whether to allow
+  notifications from Script Editor, which the [update agent](#unattended-updates) uses to report
+  failures.
 
 Setup can prompt for your password through `sudo` and `chsh`. You can rerun the script after a
 failure. An existing checkout must have exactly `https://github.com/0xA3B/dotfiles.git` as its
 `origin` fetch URL and support a fast-forward pull. Each run reapplies the dotfiles and repeats the
-test notification on personal Macs.
+test notification on personal desktop Macs.
 
 The script clones and pulls the public repository over HTTPS, which needs no credentials, so a rerun
 works before the 1Password SSH agent is set up. It sets the push URL to SSH:
-`git@github.com:0xA3B/dotfiles.git` on personal Macs, and `git@github-personal:0xA3B/dotfiles.git`
-on work machines. On personal Macs, `~/.ssh/config` points `github.com` at the personal key in the
-1Password SSH agent. On work machines, the work source defines the `github-personal` host alias in
-`~/.ssh/config.d/`. On every machine, ssh also checks GitHub against the host keys that GitHub
-publishes, kept in `~/.ssh/github_known_hosts`, so the first connection asks no questions. Turn on
-the 1Password SSH agent before you push.
+`git@github.com:0xA3B/dotfiles.git` on personal machines, and
+`git@github-personal:0xA3B/dotfiles.git` on work machines. On personal Macs, `~/.ssh/config` points
+`github.com` at the personal key in the 1Password SSH agent. On work machines, the work source
+defines the `github-personal` host alias in `~/.ssh/config.d/`. On WSL work machines, define that
+alias in Windows SSH configuration too. On every machine, ssh also checks GitHub against the host
+keys that GitHub publishes, kept in `~/.ssh/github_known_hosts`, so the first connection needs no
+host-key prompt. Configure the SSH agent before you push.
 
 ### Change the Login Shell
 
-The installer provides Homebrew fish (the default) and zsh. For another Homebrew shell, install it
-first. Add its formula to `bootstrap_formulas` in [`bootstrap.sh`](bootstrap.sh) for new Macs,
-because mise sets the login shell before chezmoi installs the Brewfile.
+The installer provides fish (the default) and zsh. For another Homebrew shell, install it first. Add
+its formula to `bootstrap_formulas` in [`bootstrap.sh`](bootstrap.sh) for new Macs, because mise
+sets the login shell before chezmoi installs the Brewfile.
 
-1. In [`mise.toml`](mise.toml), set `login_shell` under `[bootstrap.user]` to the shell's path, such
-   as `/opt/homebrew/bin/zsh`.
+1. In [`mise.toml`](mise.toml), set `login_shell` under `[bootstrap.user]` to the executable name,
+   such as `zsh`. Mise resolves the installed path.
 2. From the repository root, run `mise bootstrap user apply`.
 3. Start a new login session. If tmux is running, save your work before restarting its server from
    the new session. The server reads `$SHELL` at startup.
 
 ## Install chezmoi
 
-chezmoi is a standalone tool written in Go. On macOS, the simplest install is:
+The normal bootstrap supplies chezmoi. For manual setup,
+[install mise](https://mise.jdx.dev/installing-mise.html) and Git. On macOS, install Homebrew at
+`/opt/homebrew` first. From your home directory, install the tools needed by the Modify scripts. The
+following commands use Bash.
 
 ```sh
-brew install chezmoi
+cd "$HOME"
+export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
+mise use --global chezmoi@latest uv@latest python@3.15
 ```
-
-Other package-manager and binary install options are available in the official docs:
-
-- [Install chezmoi](https://www.chezmoi.io/install/)
 
 ## Bootstrap This Repo
 
-To set up a machine without the bootstrap script, install chezmoi as described in
-[Install chezmoi](#install-chezmoi), then follow these steps. The repository's modify scripts run
-through [uv](https://docs.astral.sh/uv/) during `chezmoi apply`, so install uv first, for example
-with `brew install uv`.
-
-Initialize the default chezmoi source directory from GitHub:
-
-```sh
-chezmoi init 0xA3B
-chezmoi apply --dry-run --verbose
-chezmoi apply
-```
-
-If setting up a new machine directly from the hosted repo:
-
-```sh
-chezmoi init --apply 0xA3B
-```
+1. Run `chezmoi init 0xA3B` to clone the public source and answer the setup questions.
+2. On Linux, inspect [the apt packages](mise.toml), then run `mise bootstrap packages apply` from
+   the checkout after trusting its configuration. Include `--env keyring` for GNOME Keyring.
+3. Run `chezmoi apply --dry-run --verbose` to inspect the changes. Then run `chezmoi apply`.
 
 Initial setup may prompt for machine-specific configuration so chezmoi can apply the right managed
 state for the system.
@@ -156,8 +291,7 @@ out at `managed-<name>/` in this repository. The `dotfiles` command applies this
 and then each secondary source.
 [ADR 0001](docs/adr/0001-secondary-sources-as-nested-repositories.md) records the design.
 
-`dotfiles` also runs through uv, installed as described in
-[Bootstrap This Repo](#bootstrap-this-repo).
+`dotfiles` also runs through uv, installed as described in [Install chezmoi](#install-chezmoi).
 
 If you answer yes to "Is this a work machine?" during `chezmoi init`, it also asks for the work
 source's Git URL. An empty answer configures no work source. To set the URL later, run
@@ -374,7 +508,7 @@ already have a skills manifest, check whether it lists that directory.
 
 Claude Code and Codex use GitHub for the personal plugin marketplace. Antigravity loads plugins
 directly from `~/Code/personal/open-source/skills/plugins/`, including local edits. Update the
-[skills checkout](#set-up-a-new-mac) yourself. Chezmoi creates
+[skills checkout](#checkout-and-updates) yourself. Chezmoi creates
 [`~/.gemini/config/plugins.json`](managed/private_dot_gemini/private_config/create_private_plugins.json.tmpl)
 only when missing. If you already have one, keep the checkout's absolute `plugins/` path in
 `entries`.
@@ -395,7 +529,9 @@ you remove an entry from the Brewfile, the package stays installed until you run
 for it.
 
 The Brewfile is intentionally limited to machine bootstrap tools, shell/editor utilities, desktop
-apps, and fonts. Developer runtimes are managed by mise.
+apps, and fonts. Mise manages the portable CLI tools, Neovim and developer runtimes. On existing
+Macs, run `type -a nvim` and confirm mise supplies the first result before removing the old Neovim
+formula. The bootstrap never removes old formulae automatically.
 
 To upgrade packages, run `update-brew`, a command that `chezmoi apply` installs in `~/.local/bin`.
 It runs `brew update`, `brew upgrade`, and `brew cleanup`. `brew upgrade` skips casks that Homebrew
@@ -407,12 +543,22 @@ them anyway.
 
 ## Unattended Updates
 
-On personal Macs, `chezmoi apply` installs a launchd agent that runs `update-all-unattended` every
-15 minutes. Scheduled ticks exit quietly until it is at least 12:00, today has not run yet, the Mac
-is in a full wake (skipping DarkWakes), and an HTTPS reachability check succeeds. It then records
-today's date in `~/.local/state/update-all/last-run` and runs `update-all` under macOS's built-in
-`caffeinate -i` so the Mac does not idle-sleep mid-upgrade. `update-all` upgrades Homebrew packages,
-mise tools, uv tools, and VS Code extensions, running every step even when one fails.
+On personal Linux and WSL systems, chezmoi enables `update-all.timer` in the systemd user session.
+It runs only while the user session is active. It runs at noon local time and catches up on a missed
+run when the timer next starts. It does not start WSL or wake the Windows host. Check
+`systemctl --user list-timers update-all.timer` and `journalctl --user -u update-all.service`. Run
+`systemctl --user start update-all.service` to run the upgrades now. On systems without systemd, run
+`update-all` manually.
+
+The timer upgrades global mise tools and uv tools. Apt packages, mise itself and separately
+installed agent CLIs keep their own update procedures. No sudo or automation token is needed.
+
+On personal desktop Macs, `chezmoi apply` installs a launchd agent that runs `update-all-unattended`
+every 15 minutes. Scheduled ticks exit quietly until it is at least 12:00, today has not run yet,
+the Mac is in a full wake (skipping DarkWakes), and an HTTPS reachability check succeeds. It then
+records today's date in `~/.local/state/update-all/last-run` and runs `update-all` under macOS's
+built-in `caffeinate -i` so the Mac does not idle-sleep mid-upgrade. `update-all` upgrades Homebrew
+packages, mise tools, uv tools, and VS Code extensions, running every step even when one fails.
 
 `update-all-unattended` sets up `PATH` and the Homebrew and mise environment, and writes the run's
 output to `~/Library/Logs/update-all.log`, replacing the previous run's log. If a run fails, it

@@ -1,0 +1,6 @@
+# Optional Linux desktop secret storage for remote shells. Leave off on unattended servers.
+[bootstrap.packages]
+"apt:dbus-user-session" = { version = "latest", os = ["linux"] }
+"apt:gnome-keyring" = { version = "latest", os = ["linux"] }
+"apt:libglib2.0-bin" = { version = "latest", os = ["linux"] }
+"apt:libsecret-tools" = { version = "latest", os = ["linux"] }

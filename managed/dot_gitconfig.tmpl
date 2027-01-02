@@ -14,6 +14,15 @@
 	autoSetupRemote = true
 [pull]
 	rebase = true
+{{- if get . "wsl" }}
+# A clone or ls-remote may run before any gitdir-specific include matches.
+{{- $launcher := joinPath .chezmoi.homeDir ".local/libexec/git-ssh-wsl.sh" }}
+{{- $host := ternary "github-personal" "github.com" .work_machine }}
+[core]
+	sshCommand = {{ printf "%s %s %s %s" (shellQuote $launcher) (shellQuote .windows_ssh) (shellQuote .windows_home_unc) $host | quote }}
+[ssh]
+	variant = ssh
+{{- end }}
 [include]
 	path = ~/.gitconfig-local
 [includeIf "gitdir:~/Code/personal/"]

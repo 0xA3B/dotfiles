@@ -43,6 +43,7 @@ import argparse
 import fcntl
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -161,7 +162,10 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, RuntimeError) as error:
         parser.error(f"cannot open directory {args.directory!r}: {error}")
 
-    if os.environ.get("REX_BLOCK", "") and not os.environ.get("TMUX", ""):
+    # Windows Rex passes REX_BLOCK through WSLENV. Its Windows server cannot
+    # consume Linux cwd paths through the native Rex API. Use tmux in that pane.
+    windows_rex = bool(os.environ.get("WSL_DISTRO_NAME")) and shutil.which("rex") is None
+    if os.environ.get("REX_BLOCK", "") and not os.environ.get("TMUX", "") and not windows_rex:
         try:
             return open_rex(directory)
         except subprocess.CalledProcessError as error:

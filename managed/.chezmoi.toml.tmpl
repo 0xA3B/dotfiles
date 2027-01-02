@@ -4,6 +4,29 @@ mode = "file"
 [data]
 {{- $workMachine := promptBoolOnce . "work_machine" "Is this a work machine?" }}
 work_machine = {{ $workMachine }}
+{{- $wsl := and (eq .chezmoi.os "linux") (contains "microsoft" (lower .chezmoi.kernel.osrelease)) }}
+wsl = {{ $wsl }}
+{{- if $wsl }}
+# Keep the interop paths available to agents with a restricted PATH.
+{{- $ssh := lookPath "ssh.exe" | default (get . "windows_ssh") }}
+{{- $signer := lookPath "op-ssh-sign-wsl.exe" | default (get . "windows_signer") }}
+{{- $system := "/mnt/c/Windows/System32" }}
+{{- if and (not (hasPrefix "/" $ssh)) (stat (joinPath $system "OpenSSH/ssh.exe")) }}
+{{- $ssh = joinPath $system "OpenSSH/ssh.exe" }}
+{{- end }}
+{{- $powershell := joinPath $system "WindowsPowerShell/v1.0/powershell.exe" }}
+{{- if and (not (hasPrefix "/" $signer)) (stat $powershell) }}
+{{- $local := output $powershell "-NoProfile" "-NonInteractive" "-Command" "$env:LOCALAPPDATA" | trim }}
+{{- $alias := joinPath (output "wslpath" "-u" $local | trim) "Microsoft/WindowsApps/op-ssh-sign-wsl.exe" }}
+{{- if stat $alias }}{{ $signer = $alias }}{{ end }}
+{{- end }}
+windows_ssh = {{ $ssh | default "ssh.exe" | quote }}
+windows_signer = {{ $signer | default "op-ssh-sign-wsl.exe" | quote }}
+{{- /* Remote agents can lack the interop socket needed even by wslpath. */}}
+windows_home_unc = {{ or (get . "windows_home_unc") (output "wslpath" "-m" .chezmoi.homeDir | trim) | quote }}
+{{- end }}
+headless = {{ promptBoolOnce . "headless" "Skip desktop applications and settings?" $wsl }}
+server = {{ promptBoolOnce . "server" "Install server monitoring tools?" false }}
 {{- $themes := list "catppuccin" "tokyo-night" }}
 color_theme = {{ promptChoiceOnce . "color_theme" "Color theme" $themes "catppuccin" | quote }}
 {{- if $workMachine }}

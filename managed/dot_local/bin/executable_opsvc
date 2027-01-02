@@ -1,26 +1,31 @@
 #!/bin/sh
-# Run the 1Password CLI as the automation service account using the keychain
-# token scoped to the Automation vault, keeping it distinct from plain `op`
-# (which integrates with the 1Password desktop app and main vaults).
+# Resolve the Automation vault credential only for the child process.
+set +x
 if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
-  if token=$(security find-generic-password -s op-automation-token -w 2>/dev/null); then
-    OP_SERVICE_ACCOUNT_TOKEN=${token}
-    export OP_SERVICE_ACCOUNT_TOKEN
+  if command -v security >/dev/null 2>&1; then
+    token=$(security find-generic-password -s op-automation-token -w 2>/dev/null) || token=
+    store=keychain
+  elif command -v secret-tool >/dev/null 2>&1; then
+    token=$(secret-tool lookup service op-automation-token) || token=
+    store="login keyring"
   else
-    echo "opsvc: op-automation-token not found in keychain" >&2
+    echo "opsvc: install libsecret-tools or supply OP_SERVICE_ACCOUNT_TOKEN" >&2
     exit 1
   fi
+  if [ -z "${token}" ]; then
+    echo "opsvc: op-automation-token not found in ${store}" >&2
+    exit 1
+  fi
+  OP_SERVICE_ACCOUNT_TOKEN=${token}
+  export OP_SERVICE_ACCOUNT_TOKEN
 fi
 
-for real_op in "${HOMEBREW_PREFIX:-}/bin/op" /opt/homebrew/bin/op /usr/local/bin/op; do
+# Avoid sending the token to a project-selected mise shim or PATH override.
+for real_op in "${HOME:-}/.local/share/mise/installs/1password-cli/latest/op" "${HOMEBREW_PREFIX:-}/bin/op" /opt/homebrew/bin/op /usr/local/bin/op; do
   if [ -x "${real_op}" ]; then
     exec "${real_op}" "$@"
   fi
 done
-
-if real_op=$(command -v op 2>/dev/null); then
-  exec "${real_op}" "$@"
-fi
 
 echo "opsvc: 1Password CLI binary not found" >&2
 exit 127

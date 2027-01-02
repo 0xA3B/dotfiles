@@ -12,7 +12,7 @@
 eval "$(mise hook-env -s bash 2>/dev/null)"
 
 # Point TLS clients at Homebrew's CA bundle, as dot_config/fish/conf.d/00-homebrew.fish does.
-if [[ -f ${HOMEBREW_PREFIX}/etc/ca-certificates/cert.pem ]]; then
+if [[ -n ${HOMEBREW_PREFIX:-} && -f ${HOMEBREW_PREFIX}/etc/ca-certificates/cert.pem ]]; then
   export SSL_CERT_FILE="${HOMEBREW_PREFIX}/etc/ca-certificates/cert.pem"
   export REQUESTS_CA_BUNDLE="${SSL_CERT_FILE}"
   export NODE_EXTRA_CA_CERTS="${SSL_CERT_FILE}"

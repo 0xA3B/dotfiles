@@ -1,6 +1,5 @@
 [
   "~/.cache",
-  "~/Library/Caches",
   "~/.local/share/mise",
   "~/.local/share/uv",
   "~/.local/share/pnpm",

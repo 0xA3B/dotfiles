@@ -173,6 +173,7 @@ def test_codex_command_decisions(home: Path) -> None:
     check = [CODEX_CLI, "execpolicy", "check", "--resolve-host-executables"]
     for rule in sorted((codex_home / "rules").glob("*.rules")):
         check.extend(["--rules", str(rule)])
+    uv = Path.home() / ".local/share/mise/installs/uv/latest"
     cases = {
         "git status": None,
         "ntn auth token": "forbidden",
@@ -185,7 +186,11 @@ def test_codex_command_decisions(home: Path) -> None:
         "mise exec -- pnpm approve-builds": "prompt",
         "mise exec -- uv run -w requests script.py": "prompt",
         "mise exec -- uv publish": "prompt",
+        f"{uv}/uv-x86_64-unknown-linux-gnu/uv publish": "prompt",
         "mise exec -- npm run test": None,
+        "secret-tool lookup service example": "forbidden",
+        "/usr/bin/secret-tool search service example": "forbidden",
+        "secret-tool store service example": "prompt",
         "security find-generic-password -w": "forbidden",
         "/usr/bin/security find-generic-password -g -s example": "forbidden",
         "security find-generic-password -wa example": "forbidden",
@@ -424,7 +429,20 @@ def test_codex_shell_environment(home: Path, *, work: bool) -> None:
         str(local / "share/mise/shims"),
         str(local / "share/pnpm/bin"),
     ]
-    assert "/opt/homebrew/bin" in paths
+    darwin = os.uname().sysname == "Darwin"
+    assert ("/opt/homebrew/bin" in paths) is darwin
+    assert ("HOMEBREW_PREFIX" in env) is darwin
+    runtime = Path("/run/user") / str(os.getuid())
+    if not darwin and (runtime / "bus").is_socket():
+        for agent in (env, claude):
+            assert agent["XDG_RUNTIME_DIR"] == str(runtime)
+            assert agent["DBUS_SESSION_BUS_ADDRESS"] == f"unix:path={runtime}/bus"
+    else:
+        assert ("XDG_RUNTIME_DIR" in env) is darwin
+    sandbox = json.loads((home / ".claude/settings.json").read_text())["sandbox"]
+    if not darwin:
+        assert sandbox["failIfUnavailable"] is True
+    assert claude["CLAUDE_CODE_SHELL"] == ("/opt/homebrew/bin/bash" if darwin else "/bin/bash")
     assert "/usr/bin" in paths
     assert "/old" not in paths
     apply(home, CODEX_CONFIG, work=work)
@@ -604,6 +622,11 @@ def test_personal_harnesses_keep_local_state_and_apply_restrictions(home: Path) 
         f"write_file({home_dir}/{entry.removeprefix('~/')})"
         for entry in json.loads(writable_template.replace("{{ .chezmoi.uid }}", str(uid)))
     }
+    if os.uname().sysname == "Darwin":
+        expected_writes.add(f"write_file({home_dir}/Library/Caches)")
+    else:
+        for name in ("dir", "store-operation", "verify-deps-install"):
+            expected_writes.add(f"write_file(/run/user/{uid}/pnpm-{name}-locks-{uid})")
     actual_writes = {
         rule for rule in perms["allow"] if rule.startswith("write_file(") and rule.endswith(")")
     }

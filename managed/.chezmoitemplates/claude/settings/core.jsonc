@@ -56,12 +56,13 @@
   // fish exports that tools in the sandbox need. These values must match dot_config/fish/conf.d.
   // Only static values go here; exports that need a shell check go in claude-env.bash below.
   "env": {
-    // {{ range $key, $value := includeTemplate "agents/environment.json" . | fromJson }}
+    // {{ range $key, $value := includeTemplate "agents/environment.json.tmpl" . | fromJson }}
     "{{ $key }}": "{{ $value }}",
     // {{ end }}
     "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "16000",
     "CLAUDE_CODE_NEW_INIT": "1",
-    "CLAUDE_CODE_SHELL": "/opt/homebrew/bin/bash",
+    // {{ $bash := ternary "/opt/homebrew/bin/bash" "/bin/bash" (eq .chezmoi.os "darwin") }}
+    "CLAUDE_CODE_SHELL": "{{ $bash }}",
     "ENABLE_TOOL_SEARCH": "true"
   },
   // Claude Code runs CLAUDE_ENV_FILE text before every Bash command, so this hook makes each
@@ -137,6 +138,8 @@
       "Bash(gh auth status * -t)",
       "Bash(gh auth status * -t *)",
       "Bash(gh auth token*)",
+      "Bash(secret-tool lookup*)",
+      "Bash(secret-tool search*)",
       "Bash(security find-generic-password -g*)",
       "Bash(security find-generic-password * -g*)",
       "Bash(security find-generic-password -w*)",
@@ -209,10 +212,16 @@
   "sandbox": {
     "enabled": true,
     "autoAllowBashIfSandboxed": true,
+    // {{ if eq .chezmoi.os "linux" }}
+    // Linux can have bubblewrap installed but blocked by the host's AppArmor policy.
+    "failIfUnavailable": true,
+    // {{ end }}
+    // {{ if eq .chezmoi.os "darwin" }}
     // Allow the macOS trust service, com.apple.trustd.agent. Without it, every client that verifies
     // TLS through Security.framework, such as Go tools, mise, and Terraform, fails with
     // "x509: OSStatus -26276". The trust service is an exfiltration path outside the proxy.
     "enableWeakerNetworkIsolation": true,
+    // {{ end }}
     // Exclude only commands that need what the sandbox withholds: the commit-signing agent, SSH
     // remotes, or credentials outside the sandbox. A sudo entry has no effect: calls that start
     // with sudo always stay sandboxed.
