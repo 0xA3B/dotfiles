@@ -96,11 +96,7 @@ distribution, remove `windows_home_unc` with `chezmoi edit-config` before that c
 
 ### Linux development tools
 
-On personal Linux hosts, [mise](managed/dot_config/mise/conf.d/linux.toml.tmpl) installs Codex,
-Claude Code and Antigravity. If a CLI is already in `~/.local/bin`, its original installer keeps
-managing it. Standalone Claude installations need manual upgrades with `claude update` because the
-shared settings disable automatic CLI upgrades. Sign in to each CLI separately. To switch to mise,
-use the original installer's uninstall procedure and run `chezmoi apply` again.
+For agent installation and upgrades, see [Coding CLI updates](#coding-cli-updates).
 
 Claude Code requires a working Linux sandbox. If Ubuntu blocks bubblewrap, see the
 [Claude Code sandbox troubleshooting guide](https://code.claude.com/docs/en/sandbox-troubleshooting).
@@ -152,7 +148,7 @@ gh config set browser '"/mnt/c/Program Files/Browser/browser.exe"'
 
 ### Use the 1Password Automation vault
 
-Mise installs the Linux 1Password CLI. On Linux, first
+Mise installs the 1Password CLI on macOS and Linux. On Linux, first
 [install the keyring](#store-github-cli-credentials-on-linux). Store the service account token once
 in the unlocked GNOME login keyring. Use a service account limited to the Automation vault. Paste
 the token at the hidden prompt in an interactive terminal.
@@ -400,6 +396,35 @@ Managed overlays compose.
 
 ## Coding Agents
 
+### Coding CLI updates
+
+On personal Macs, Linux and WSL, [mise](managed/dot_config/mise/conf.d/agents.toml.tmpl) installs
+Codex (`codex`), Claude Code (`claude`) and Antigravity (`agy`). Work Macs get Codex and Claude
+Code. Work Linux hosts manage their own agents. Sign in to each CLI separately.
+
+`update-all` upgrades the agents with the other global mise tools. The default delay is three days
+for releases with a known publication date.
+
+### Migrate existing CLI installations
+
+After `chezmoi apply` finishes, open a new shell in your home directory. Run `mise which` for each
+command you use, for example `mise which claude`. Run the path it prints with `--version` and
+confirm it reports the expected version before retiring the old copy. Keep your account settings and
+credentials.
+
+- **Homebrew casks.** Run `brew list --cask` and uninstall only the CLI casks you have replaced. For
+  example, on a personal Mac with all four installed, run
+  `brew uninstall --cask codex claude-code@latest antigravity-cli 1password-cli`. Keep the `claude`
+  and `1password` desktop apps. The [formula cleanup](#remove-old-homebrew-copies-of-mise-tools)
+  skips casks.
+- **Standalone launchers.** Move old `codex`, `claude` and `agy` launchers from `~/.local/bin` to a
+  backup directory outside `PATH`. Chezmoi leaves them in place, so they can shadow mise shims.
+
+Start a fresh shell and run `type -a codex claude agy op`. The first path for each installed command
+should be under `~/.local/share/mise/`. Restart any coding tools that cached an old path.
+
+### Agent configuration
+
 Claude Code, Codex, and Antigravity share
 [user instructions](managed/.chezmoitemplates/agents/user.md). Edit that template to change the
 baseline. Work accounts omit
@@ -560,8 +585,8 @@ run when the timer next starts. It does not start WSL or wake the Windows host. 
 `systemctl --user start update-all.service` to run the upgrades now. On systems without systemd, run
 `update-all` manually.
 
-The timer upgrades global mise tools and uv tools. Apt packages, mise itself and separately
-installed agent CLIs keep their own update procedures. No sudo or automation token is needed.
+The timer upgrades global mise tools, including the coding CLIs, and uv tools. Update apt packages
+and mise itself separately. No sudo or automation token is needed for the timer.
 
 On personal desktop Macs, `chezmoi apply` installs a launchd agent that runs `update-all-unattended`
 every 15 minutes. Scheduled ticks exit quietly until it is at least 12:00, today has not run yet,

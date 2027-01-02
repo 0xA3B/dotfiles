@@ -333,15 +333,29 @@ def test_platform_targets(
             assert result.stderr.startswith(f"{expected} ")
             assert ("github-personal.pub" in result.stderr) is (host == "github.com")
     assert ("/Applications/" in git) is (platform == "darwin")
-    if platform == "linux":
-        tools = tomllib.loads(chezmoi("cat", str(home / ".config/mise/conf.d/linux.toml")))["tools"]
-        assert {"1password-cli", "codex", "claude-code", "agy"} <= tools.keys()
-        local = home / ".local/bin"
-        local.mkdir(parents=True)
-        (local / "codex").touch()
-        (local / "claude").touch()
-        (local / "agy").touch()
-        tools = tomllib.loads(chezmoi("cat", str(home / ".config/mise/conf.d/linux.toml")))["tools"]
-        assert tools.keys().isdisjoint({"codex", "claude-code", "agy"})
+    if platform == "darwin":
+        brewfile = chezmoi("cat", str(home / ".config/homebrew/Brewfile"))
+        for cask in ("1password-cli", "codex", "claude-code@latest", "antigravity-cli"):
+            assert f'cask "{cask}"' not in brewfile
+        assert 'cask "1password"' in brewfile
+        assert 'cask "claude"' in brewfile
+    shared = tomllib.loads(chezmoi("cat", str(home / ".config/mise/config.toml")))
+    assert shared["tools"]["1password-cli"] == "latest"
+    assert shared["settings"]["minimum_release_age"] == "3d"
+    local = home / ".local/bin"
+    local.mkdir(parents=True, exist_ok=True)
+    for name in ("codex", "claude", "agy"):
+        (local / name).touch(mode=0o755)
+    agents = home / ".config/mise/conf.d/agents.toml"
+    personal = tomllib.loads(chezmoi("cat", str(agents)))
+    for tool in ("codex", "claude-code", "agy"):
+        assert personal["tools"][tool] == "latest"
+    assert personal["env"]["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true"
     monitor = chezmoi("cat", str(home / ".config/mise/conf.d/server.toml"))
     assert ("btop" in monitor) is server
+    config.write_text("[data]\nwork_machine = true\n")
+    work = tomllib.loads(chezmoi("cat", str(agents)))
+    assert "agy" not in work["tools"]
+    assert "AGY_CLI_DISABLE_AUTO_UPDATE" not in work.get("env", {})
+    for tool in ("codex", "claude-code"):
+        assert (tool in work["tools"]) is (platform == "darwin")

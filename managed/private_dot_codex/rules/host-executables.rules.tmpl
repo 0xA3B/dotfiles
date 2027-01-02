@@ -82,6 +82,7 @@ host_executable(
         "/usr/local/bin/codex",
         "{{ .chezmoi.homeDir }}/.local/bin/codex",
         "{{ .chezmoi.homeDir }}/.local/share/mise/shims/codex",
+        "{{ .chezmoi.homeDir }}/.local/share/mise/installs/codex/latest/bin/codex",
     ],
 )
 
@@ -92,6 +93,7 @@ host_executable(
         "/usr/local/bin/claude",
         "{{ .chezmoi.homeDir }}/.local/bin/claude",
         "{{ .chezmoi.homeDir }}/.local/share/mise/shims/claude",
+        "{{ .chezmoi.homeDir }}/.local/share/mise/installs/claude-code/latest/claude",
     ],
 )
 

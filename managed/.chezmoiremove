@@ -1,4 +1,5 @@
 .local/bin/op
+.config/mise/conf.d/linux.toml
 .config/nvim/lazy-lock.json
 .config/nvim/lua/custom/plugins/colorschemes.lua
 .config/nvim/lua/custom/plugins/copilot.lua

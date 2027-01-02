@@ -3,7 +3,7 @@ set -eu
 
 # Install the tools in the machine-wide mise config whenever it changes. Its name sorts it after
 # the macOS Brewfile install, and before the scripts that use mise tools.
-# linux: {{ includeTemplate "dot_config/mise/conf.d/linux.toml.tmpl" . | sha256sum }}
+# agents: {{ includeTemplate "dot_config/mise/conf.d/agents.toml.tmpl" . | sha256sum }}
 # server: {{ includeTemplate "dot_config/mise/conf.d/server.toml.tmpl" . | sha256sum }}
 # config.toml hash: {{ include "dot_config/mise/config.toml" | sha256sum }}
 
