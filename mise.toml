@@ -241,6 +241,15 @@ run = [
     "uv run pre-commit install",
 ]
 
+[tasks."setup:worktree"]
+description = "Set up the project and link enabled Secondary sources for this T3 worktree"
+depends = ["setup"]
+run = "python3 scripts/secondary_worktrees.py setup"
+
+[tasks."cleanup:worktree"]
+description = "Remove clean Secondary source worktrees created by setup:worktree"
+run = "python3 scripts/secondary_worktrees.py cleanup"
+
 # Bare `pre-commit uninstall` removes only default_install_hook_types, leaving removed stages behind.
 [tasks."setup:clean"]
 description = "Reinstall dependencies and git hooks from scratch using lockfiles"

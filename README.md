@@ -348,6 +348,26 @@ in a shell the tool does not control.
 3. Run `chezmoi edit-config` and set `work` under `[data.dotfiles_sources]`.
 4. Run `dotfiles init --apply` and confirm the tool cannot read a file in the directory from step 1.
 
+### Use a T3 Worktree
+
+On a personal machine, [T3 setup](t3.json) runs `mise run setup:worktree`. It runs the usual project
+setup and links a Git worktree at `managed-private/` if the source is active and checked out
+locally. It uses the public worktree's branch name, starting a new branch at the private checkout's
+current commit or reusing an existing branch. Uncommitted changes stay in the live checkout.
+Existing directories are left alone.
+
+Set `DOTFILES_WORKTREE_SOURCES` in T3's environment to override the default with a space-separated
+list of active source names. An empty value disables linking. Work machines link nothing by default.
+Only opt in to `work` where tools may read the additional checkout.
+
+Commit and merge each repository separately. By default, `dotfiles` uses chezmoi's live checkouts
+even when you run it from a T3 worktree. After merging, run `dotfiles update` on each machine. To
+bring in a change to private targets alone, run `dotfiles --source private update`.
+
+When the thread settles, `mise run cleanup:worktree` removes clean worktrees created by setup and
+retains their branches. It keeps independent checkouts, detached worktrees, and worktrees with
+changes, untracked files or ignored files.
+
 ### Work in a Secondary Source
 
 A secondary source uses this repository's tooling, so it has no CI or lint configuration of its own.

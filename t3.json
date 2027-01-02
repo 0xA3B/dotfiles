@@ -3,10 +3,16 @@
   "scripts": [
     {
       "name": "setup",
-      "command": "mise run setup",
+      "command": "mise run setup:worktree",
       "icon": "configure",
       "runOnWorktreeCreate": true,
       "async": false
+    },
+    {
+      "name": "cleanup",
+      "command": "mise run cleanup:worktree",
+      "icon": "configure",
+      "runOnSettle": true
     }
   ]
 }
