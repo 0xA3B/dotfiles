@@ -1,0 +1,60 @@
+#!/bin/sh
+# Retire only the Homebrew formulae explicitly migrated to mise.
+set -eu
+
+case "$#:$*" in
+  0:) apply=false ;;
+  1:--apply) apply=true ;;
+  *)
+    echo "Usage: remove-brew-duplicates [--apply]" >&2
+    exit 2
+    ;;
+esac
+set --
+
+# A project's mise config can supply a replacement the rest of the machine lacks.
+cd "${HOME}"
+installed=$(brew list --formula --full-name)
+leaves=$(brew leaves)
+installs=${MISE_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/.local/share}/mise}/installs
+if [ ! -d "${installs}" ]; then
+  echo "No mise installs found. Keeping all Homebrew formulae."
+  exit 0
+fi
+installs=$(realpath "${installs}")
+while read -r formula binary; do
+  case "${formula}" in
+    '' | '#'*) continue ;;
+    *) ;;
+  esac
+  printf '%s\n' "${installed}" | grep -Fxq -- "${formula}" || continue
+  if ! printf '%s\n' "${leaves}" | grep -Fxq -- "${formula}"; then
+    echo "Keeping ${formula} (another Homebrew package needs it)"
+    continue
+  fi
+
+  binary=${binary:-${formula}}
+  # A version added with mise link can point back into the Homebrew Cellar.
+  if replacement=$(mise which "${binary}" 2>/dev/null) \
+    && replacement=$(realpath "${replacement}" 2>/dev/null); then
+    case "${replacement}" in
+      "${installs}/"*)
+        if [ -f "${replacement}" ] && [ -x "${replacement}" ]; then
+          set -- "$@" "${formula}"
+          continue
+        fi
+        ;;
+      *) ;;
+    esac
+  fi
+  echo "Keeping ${formula} (no installed mise executable for ${binary})"
+done <"${HOME}/.config/homebrew/Brewfile.remove"
+
+if [ "$#" -eq 0 ]; then
+  echo "No Homebrew duplicates to remove."
+elif [ "${apply}" = true ]; then
+  HOMEBREW_NO_AUTOREMOVE=1 brew uninstall --formula "$@"
+else
+  echo "Would remove: $*"
+  echo "Run remove-brew-duplicates --apply to uninstall these formulae."
+fi
