@@ -524,14 +524,11 @@ When the rendered Brewfile changes, `chezmoi apply` runs `brew bundle install --
 [`run_onchange_after_10-brew-bundle.sh.tmpl`](managed/run_onchange_after_10-brew-bundle.sh.tmpl).
 The install does not run `brew upgrade` on packages that are already installed, although installing
 a new package can upgrade a dependency that it needs. chezmoi writes every file before it runs the
-install, so a failed install leaves the dotfiles applied, and the next apply retries the install. If
-you remove an entry from the Brewfile, the package stays installed until you run `brew uninstall`
-for it.
+install, so a failed install leaves the dotfiles applied, and the next apply retries the install.
+Removing an entry from the Brewfile leaves the package installed.
 
 The Brewfile is intentionally limited to machine bootstrap tools, shell/editor utilities, desktop
-apps, and fonts. Mise manages the portable CLI tools, Neovim and developer runtimes. On existing
-Macs, run `type -a nvim` and confirm mise supplies the first result before removing the old Neovim
-formula. The bootstrap never removes old formulae automatically.
+apps, and fonts. Mise manages the portable CLI tools, Neovim and developer runtimes.
 
 To upgrade packages, run `update-brew`, a command that `chezmoi apply` installs in `~/.local/bin`.
 It runs `brew update`, `brew upgrade`, and `brew cleanup`. `brew upgrade` skips casks that Homebrew
@@ -540,6 +537,19 @@ themselves. Homebrew would otherwise upgrade such an app when it falls behind, q
 sometimes asking for `sudo`. The shell configs and `update-all-unattended` set
 `HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS` to turn that off; run `brew upgrade --greedy` to upgrade
 them anyway.
+
+### Remove old Homebrew copies of mise tools
+
+On an existing Mac, let `chezmoi apply` finish installing the mise tools. Open a new shell and run
+`remove-brew-duplicates` to preview the cleanup. Review the list, then run
+`remove-brew-duplicates --apply` to check again and uninstall eligible formulae.
+
+The command considers only the formulae listed in
+[`Brewfile.remove`](managed/dot_config/homebrew/Brewfile.remove). Each line names a formula and,
+when different, its executable. The command runs `mise which` from your home directory and follows
+symlinks. It keeps a formula if the executable is missing, resolves outside the mise install
+directory, or another Homebrew package needs the formula. It leaves casks and the removed formulae’s
+dependencies installed. You can rerun it after installing a missing replacement.
 
 ## Unattended Updates
 

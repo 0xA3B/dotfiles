@@ -1,0 +1,16 @@
+# Homebrew formula and optional mise executable name for remove-brew-duplicates.
+bat
+chezmoi
+cloc
+eza
+fd
+fzf
+gh
+git-filter-repo
+glow
+jq
+neovim nvim
+ripgrep rg
+starship
+vivid
+zoxide

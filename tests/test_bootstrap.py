@@ -290,6 +290,8 @@ def test_platform_targets(
     assert (".config/ghostty/config" in targets) is not headless
     assert ("40-install-vscode-extensions.sh" in targets) is (platform == "darwin" and not headless)
     assert ("10-brew-bundle.sh" in targets) is (platform == "darwin")
+    assert (".config/homebrew/Brewfile.remove" in targets) is (platform == "darwin")
+    assert (".local/bin/remove-brew-duplicates" in targets) is (platform == "darwin")
     assert ("Library" in targets) is (platform == "darwin" and not headless)
     assert (".bashrc" in targets) is (platform == "darwin")
     assert "20-mise-install.sh" in targets

@@ -60,7 +60,7 @@ max_line_length = off
 [managed/dot_config/tmux/tmux.conf.tmpl]
 shell_variant = bash
 
-[managed/dot_local/libexec/gh-clipboard/executable_xclip]
+[managed/dot_local/{bin/executable_remove-brew-duplicates,libexec/gh-clipboard/executable_xclip}]
 shell_variant = posix
 
 [managed/dot_config/zsh/completions/_*]

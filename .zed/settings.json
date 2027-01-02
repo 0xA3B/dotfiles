@@ -12,6 +12,7 @@
     "JSONC": ["**/*.jsonc.tmpl"],
     "Lua": ["**/*.lua.tmpl"],
     "Markdown": ["**/*.md.tmpl"],
+    "Plain Text": ["**/dot_config/homebrew/Brewfile.remove"],
     "Python": [
       "**/modify_*",
       "**/dot_local/bin/executable_dotfiles",
@@ -36,6 +37,7 @@
       "**/dot_local/bin/executable_gh-login",
       "**/dot_local/libexec/gh-clipboard/executable_xclip",
       "**/dot_local/bin/executable_opsvc",
+      "**/dot_local/bin/executable_remove-brew-duplicates",
       "**/dot_local/bin/executable_update-all",
       "**/dot_local/bin/executable_update-all-unattended",
       "**/dot_local/bin/executable_update-brew",
