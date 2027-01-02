@@ -57,16 +57,18 @@ ignore_default_excludes = false
 PATH = """\
 {{ if .work_machine }}{{ $home }}/.local/bin/work:{{ end -}}
 {{ $home }}/.local/bin:{{ $home }}/.local/share/mise/shims:{{ $home }}/.local/share/pnpm/bin:\
-/opt/homebrew/opt/coreutils/libexec/gnubin:/opt/homebrew/bin:/opt/homebrew/sbin:\
+{{ if eq .chezmoi.os "darwin" }}/opt/homebrew/opt/coreutils/libexec/gnubin:/opt/homebrew/bin:/opt/homebrew/sbin:{{ end }}\
 /usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:{{ $home }}/.local/share/go/bin"""
-{{ range $key, $value := includeTemplate "agents/environment.json" . | fromJson -}}
+{{ range $key, $value := includeTemplate "agents/environment.json.tmpl" . | fromJson -}}
 {{ $key }} = {{ $value | quote }}
 {{ end -}}
+{{ if eq .chezmoi.os "darwin" -}}
 HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS = "1"
+{{ end -}}
 GOPATH = "{{ $home }}/.local/share/go"
 GOBIN = "{{ $home }}/.local/share/go/bin"
 {{- $ca := "/opt/homebrew/etc/ca-certificates/cert.pem" }}
-{{- if stat $ca }}
+{{- if and (eq .chezmoi.os "darwin") (stat $ca) }}
 SSL_CERT_FILE = "{{ $ca }}"
 REQUESTS_CA_BUNDLE = "{{ $ca }}"
 NODE_EXTRA_CA_CERTS = "{{ $ca }}"
@@ -80,7 +82,7 @@ extends = ":workspace"
 [permissions.current-workspace.filesystem]
 # Codex preserves read denies even after approval. Let tools load their own credentials.
 # Keep pnpm lock directories writable without granting access to other runtime sockets.
-{{ range includeTemplate "agents/writable-paths.json" . | fromJson -}}
+{{ range includeTemplate "agents/writable-paths.json.tmpl" . | fromJson -}}
 {{ . | quote }} = "write"
 {{ end -}}
 "~/.local/state/mise/trusted-configs" = "read"

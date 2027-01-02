@@ -1,0 +1,106 @@
+#!/usr/bin/python3
+"""Unlock the running GNOME Keyring daemon from a Linux terminal."""
+
+import getpass
+import os
+import socket
+import struct
+import subprocess
+import sys
+import warnings
+from pathlib import Path
+
+SERVICE = "org.freedesktop.secrets"
+ROOT = "/org/freedesktop/secrets"
+LOGIN = f"{ROOT}/collection/login"
+
+
+def run(*argv: str) -> str:
+    """Run a system utility without passing any secrets through argv."""
+    return subprocess.run(  # noqa: S603
+        argv, check=True, stdout=subprocess.PIPE, text=True, timeout=10
+    ).stdout.strip()
+
+
+def bus(*args: str) -> str:
+    """Query the user bus without a pager."""
+    return run("/usr/bin/busctl", "--user", "--no-pager", *args)
+
+
+def password(prompt: str) -> bytes:
+    """Read one line, suppressing echo when attached to a terminal."""
+    warnings.simplefilter("error", getpass.GetPassWarning)
+    value = (
+        getpass.getpass(prompt).encode()
+        if sys.stdin.isatty()
+        else bytes(sys.stdin.buffer.readline()).rstrip(b"\r\n")
+    )
+    if not value or b"\0" in value:
+        raise SystemExit("A nonempty keyring password is required.")
+    return value
+
+
+def unlock(control: Path, *, create: bool) -> None:
+    """Use the daemon's local login operation, as pam_gnome_keyring does."""
+    # gnome-keyring-daemon --unlock starts another daemon. Use the existing
+    # control socket instead. See GNOME Keyring's daemon/control/gkd-control-client.c.
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+        client.settimeout(5)
+        client.connect(str(control))
+        credentials = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+        if struct.unpack("3i", credentials)[1] != os.getuid():
+            raise SystemExit("Refusing a keyring socket owned by another user.")
+        secret = password("New login keyring password: " if create else "Login keyring password: ")
+        if create and password("Confirm new keyring password: ") != secret:
+            raise SystemExit("Passwords do not match.")
+        # Credential byte, then network-order packet length, UNLOCK opcode and string length.
+        client.sendall(b"\0")
+        client.sendall(struct.pack(">III", 12 + len(secret), 1, len(secret)) + secret)
+        if client.recv(8, socket.MSG_WAITALL) != struct.pack(">II", 8, 0):
+            raise SystemExit("Could not unlock the login keyring.")
+
+
+def main() -> None:
+    """Start the service if necessary and verify the default keyring before login."""
+    runtime = os.environ.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    os.environ.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime}/bus")
+    # Wait for ownership before querying collections to avoid a second D-Bus activation.
+    if (
+        bus(
+            "call",
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "NameHasOwner",
+            "s",
+            SERVICE,
+        )
+        == "b false"
+    ):
+        run("/usr/bin/systemctl", "--user", "start", "gnome-keyring-daemon.service")
+        run("/usr/bin/gdbus", "wait", "--session", "--timeout=5", SERVICE)
+
+    alias = ("call", SERVICE, ROOT, "org.freedesktop.Secret.Service", "ReadAlias", "s", "default")
+    if bus(*alias) not in ('o "/"', f'o "{LOGIN}"'):
+        raise SystemExit("The default collection is not the login keyring.")
+    collections = bus(
+        "get-property", SERVICE, ROOT, "org.freedesktop.Secret.Service", "Collections"
+    )
+    create = f'"{LOGIN}"' not in collections
+    locked = ("get-property", SERVICE, LOGIN, "org.freedesktop.Secret.Collection", "Locked")
+    if create or bus(*locked) != "b false":
+        unlock(Path(runtime) / "keyring/control", create=create)
+    if bus(*locked) != "b false":
+        raise SystemExit("Login keyring is still locked.")
+    if bus(*alias) != f'o "{LOGIN}"':
+        raise SystemExit("The login keyring is not the default collection.")
+    print("Login keyring unlocked.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except getpass.GetPassWarning:
+        sys.exit("Cannot disable terminal echo. Open an interactive terminal.")
+    except (OSError, subprocess.SubprocessError, EOFError) as error:
+        sys.exit(f"keyring-unlock: {error}")

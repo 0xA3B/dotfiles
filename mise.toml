@@ -15,6 +15,7 @@ dir = "{{cwd}}"
 # Track the latest release and let CI catch breaking changes; mise.lock pins the exact release.
 # Pin an exact version only to defer a specific incompatibility; a prefix bound never moves.
 [tools]
+chezmoi = "latest"
 pnpm = "latest"
 uv = "latest"
 shellcheck = "latest"
@@ -34,8 +35,28 @@ if [ "${MISE_CONFIG_DIR-}" = /dev/null ]; then
 fi
 '''
 
+# Linux native dependencies. macOS uses the Brewfile and preinstalls both shells.
+[bootstrap.packages]
+"apt:bash" = { version = "latest", os = ["linux"] }
+"apt:bsdextrautils" = { version = "latest", os = ["linux"] }
+"apt:build-essential" = { version = "latest", os = ["linux"] }
+"apt:bubblewrap" = { version = "latest", os = ["linux"] }
+"apt:coreutils" = { version = "latest", os = ["linux"] }
+"apt:fish" = { version = "latest", os = ["linux"] }
+"apt:libssl-dev" = { version = "latest", os = ["linux"] }
+"apt:openssh-client" = { version = "latest", os = ["linux"] }
+"apt:perl" = { version = "latest", os = ["linux"] }
+"apt:pkg-config" = { version = "latest", os = ["linux"] }
+"apt:python3" = { version = "latest", os = ["linux"] }
+"apt:socat" = { version = "latest", os = ["linux"] }
+"apt:tmux" = { version = "latest", os = ["linux"] }
+"apt:tree" = { version = "latest", os = ["linux"] }
+"apt:unzip" = { version = "latest", os = ["linux"] }
+"apt:vim" = { version = "latest", os = ["linux"] }
+"apt:zsh" = { version = "latest", os = ["linux"] }
+
 [bootstrap.user]
-login_shell = "/opt/homebrew/bin/fish"
+login_shell = "fish"
 
 [tasks.bootstrap]
 description = "Initialize chezmoi and apply the dotfiles"
@@ -52,6 +73,17 @@ export PATH="$PATH:$HOME/.local/share/mise/shims"
 # Run the machine-wide mise install from home, outside the project's tool configuration.
 cd "$HOME"
 chezmoi apply --init
+# The first install provides Codex's bundled review policy. Claude plugin setup
+# can also rewrite settings. Reconcile just those targets without replaying hooks.
+set --
+for target in .codex/config.toml .claude/settings.json .claude-personal/settings.json; do
+  if [ -f "$HOME/$target" ] && chezmoi source-path "$HOME/$target" >/dev/null 2>&1; then
+    set -- "$@" "$HOME/$target"
+  fi
+done
+if [ "$#" -gt 0 ]; then
+  chezmoi apply --exclude scripts "$@"
+fi
 '''
 
 # Keep `check`-suffixed tasks non-mutating.

@@ -2,6 +2,11 @@
 # absolute invocation receives the same decision as its basename form.
 
 host_executable(
+    name = "secret-tool",
+    paths = ["/usr/bin/secret-tool"],
+)
+
+host_executable(
     name = "security",
     paths = ["/usr/bin/security"],
 )
@@ -58,6 +63,7 @@ host_executable(
 host_executable(
     name = "op",
     paths = [
+        "{{ .chezmoi.homeDir }}/.local/share/mise/installs/1password-cli/latest/op",
         "/opt/homebrew/bin/op",
         "/usr/local/bin/op",
         "{{ .chezmoi.homeDir }}/.local/share/mise/shims/op",
@@ -147,6 +153,8 @@ host_executable(
         "{{ .chezmoi.homeDir }}/.local/bin/uv",
         "{{ .chezmoi.homeDir }}/.local/share/mise/installs/uv/latest/uv-aarch64-apple-darwin/uv",
         "{{ .chezmoi.homeDir }}/.local/share/mise/installs/uv/latest/uv-x86_64-apple-darwin/uv",
+        "{{ .chezmoi.homeDir }}/.local/share/mise/installs/uv/latest/uv-x86_64-unknown-linux-gnu/uv",
+        "{{ .chezmoi.homeDir }}/.local/share/mise/installs/uv/latest/uv-aarch64-unknown-linux-gnu/uv",
         "{{ .chezmoi.homeDir }}/.local/share/mise/shims/uv",
     ],
 )
@@ -159,6 +167,8 @@ host_executable(
         "{{ .chezmoi.homeDir }}/.local/bin/uvx",
         "{{ .chezmoi.homeDir }}/.local/share/mise/installs/uv/latest/uv-aarch64-apple-darwin/uvx",
         "{{ .chezmoi.homeDir }}/.local/share/mise/installs/uv/latest/uv-x86_64-apple-darwin/uvx",
+        "{{ .chezmoi.homeDir }}/.local/share/mise/installs/uv/latest/uv-x86_64-unknown-linux-gnu/uvx",
+        "{{ .chezmoi.homeDir }}/.local/share/mise/installs/uv/latest/uv-aarch64-unknown-linux-gnu/uvx",
         "{{ .chezmoi.homeDir }}/.local/share/mise/shims/uvx",
     ],
 )

@@ -19,6 +19,7 @@ tmx = load_script("tmx")
 def _outside_multiplexers(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("REX_BLOCK", raising=False)
     monkeypatch.delenv("TMUX", raising=False)
+    monkeypatch.delenv("WSL_DISTRO_NAME", raising=False)
 
 
 class Rex:
@@ -378,9 +379,14 @@ def assert_pane_directory(tmux: TmuxCommand, session: str, directory: Path) -> N
     assert result.stdout.strip() == expected
 
 
+@pytest.mark.parametrize("windows_rex", [False, True], ids=["terminal", "windows-rex"])
 def test_current_directory_creates_session_and_attaches(
-    tmux_server: TmuxCommand, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmux_server: TmuxCommand, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, windows_rex: bool
 ) -> None:
+    if windows_rex:
+        monkeypatch.setenv("WSL_DISTRO_NAME", "Ubuntu")
+        monkeypatch.setenv("REX_BLOCK", "block:windows")
+        monkeypatch.setattr(shutil, "which", lambda _name: None)
     monkeypatch.chdir(tmp_path)
     attached = []
     monkeypatch.setattr("os.execvp", lambda file, args: attached.append((file, args)))

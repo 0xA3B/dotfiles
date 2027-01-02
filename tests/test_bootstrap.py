@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -76,7 +77,7 @@ exit 17
 
     assert result.returncode == 17, result.stderr
     *installed, bootstrap = (tmp_path / "calls").read_text().splitlines()
-    assert {"mise", "chezmoi", "fish", "zsh"} <= set(installed)
+    assert {"mise", "fish", "zsh"} <= set(installed)
     assert (tmp_path / "config-dir").read_text().strip() == os.devnull
     assert bootstrap == (
         "mise bootstrap --from https://github.com/0xA3B/dotfiles.git "
@@ -90,6 +91,9 @@ def test_bootstrap_clones_and_updates_the_chezmoi_source(tmp_path: Path) -> None
     if mise is None:
         skip_unless_ci("mise is not on PATH")
     home = tmp_path / "home"
+    stale = home / ".claude-personal/settings.json"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("{}")
     checkout = home / ".local/share/chezmoi"
     origin = tmp_path / "origin"
     source = origin / "managed"
@@ -100,6 +104,10 @@ def test_bootstrap_clones_and_updates_the_chezmoi_source(tmp_path: Path) -> None
     (source / "dot_config/mise").mkdir(parents=True)
     (source / "run_before_environment.sh").write_text(
         '#!/bin/sh\necho "${REVISION-unset}" > "$HOME/before"\n'
+    )
+    (source / "private_dot_codex").mkdir()
+    (source / "private_dot_codex/config.toml.tmpl").write_text(
+        '{{ if stat (joinPath .chezmoi.homeDir "after") }}ready{{ else }}missing{{ end }}'
     )
     (source / "run_after_probe.sh").write_text(
         '#!/bin/sh\nmise exec -- probe-shim > "$HOME/after"\n'
@@ -159,6 +167,179 @@ def test_bootstrap_clones_and_updates_the_chezmoi_source(tmp_path: Path) -> None
         )
 
         assert result.returncode == 0, result.stderr
+        assert (home / ".codex/config.toml").read_text() == "ready"
         assert (home / ".example").read_text() == f"initialized {revision}\n"
         assert (home / "before").read_text() == "unset\n"
         assert (home / "after").read_text() == f"system manual {revision}\n"
+
+
+def test_linux_bootstrap_installs_native_packages_before_shell(tmp_path: Path) -> None:
+    release = tmp_path / "os-release"
+    release.write_text("ID=ubuntu\n")
+    script = (REPO / "bootstrap.sh").read_text().replace("/etc/os-release", f'"{release}"')
+    for name, body in {
+        "uname": "echo Linux",
+        "sudo": 'echo "$*" >> "$HOME/calls"',
+        "mise": 'echo "${MISE_ENV-} $*" >> "$HOME/calls"; exit 17',
+    }.items():
+        stub = tmp_path / name
+        stub.write_text(f"#!/bin/sh\n{body}\n")
+        stub.chmod(0o755)
+    result = subprocess.run(  # noqa: S603
+        ["/bin/sh", "-c", script],
+        env={"HOME": str(tmp_path), "PATH": str(tmp_path), "WSL_DISTRO_NAME": "Ubuntu"},
+        check=False,
+    )
+    assert result.returncode == 17
+    update, install, bootstrap = (tmp_path / "calls").read_text().splitlines()
+    assert update == "apt-get update"
+    assert "apt-get install" in install
+    assert "git" in install
+    assert "--only packages,user,tools,task" in bootstrap
+    assert bootstrap.startswith("keyring bootstrap ")
+
+
+@pytest.mark.usefixtures("require_chezmoi")
+@pytest.mark.parametrize(
+    ("platform", "kernel", "headless", "server"),
+    [
+        pytest.param("darwin", "", False, False, id="mac"),
+        pytest.param("linux", "generic", False, False, id="linux"),
+        pytest.param("linux", "generic", True, True, id="server"),
+        pytest.param("linux", "microsoft-standard-WSL2", True, True, id="wsl"),
+        pytest.param("linux", "Microsoft", False, False, id="wsl-desktop"),
+    ],
+)
+def test_platform_targets(
+    tmp_path: Path, platform: str, kernel: str, *, headless: bool, server: bool
+) -> None:
+    """Inspect real targets without running actions or fetching externals."""
+    source = tmp_path / "source"
+    home = tmp_path / "home"
+    home.mkdir()
+    shutil.copytree(REPO / "managed", source, ignore=shutil.ignore_patterns(".chezmoiexternal*"))
+    # init reads machine facts before --override-data applies to the destination.
+    template = source / ".chezmoi.toml.tmpl"
+    template.write_text(
+        template.read_text()
+        .replace(".chezmoi.kernel.osrelease", json.dumps(kernel))
+        .replace(".chezmoi.os ", f'"{platform}" ')
+    )
+    for command, output in (
+        ("wslpath", "//wsl.localhost/Ubuntu/home/test"),
+        ("ssh.exe", "stub"),
+        ("op-ssh-sign-wsl.exe", "stub"),
+    ):
+        path = tmp_path / command
+        path.write_text(f"#!/bin/sh\necho {output}\n")
+        path.chmod(0o755)
+    env = os.environ | {"HOME": str(home), "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    config = tmp_path / "config.toml"
+
+    def chezmoi(*args: str) -> str:
+        return subprocess.run(  # noqa: S603
+            [  # noqa: S607
+                "chezmoi",
+                "--config",
+                str(config),
+                "--source",
+                str(source),
+                "--destination",
+                str(home),
+                "--persistent-state",
+                str(tmp_path / "state"),
+                "--override-data",
+                json.dumps({"chezmoi": {"os": platform, "kernel": {"osrelease": kernel}}}),
+                *args,
+            ],
+            check=True,
+            env=env,
+            stdout=subprocess.PIPE,
+            text=True,
+        ).stdout
+
+    chezmoi(
+        "init",
+        "--promptDefaults",
+        "--promptBool",
+        "Is this a work machine?=false",
+        "--promptBool",
+        f"Skip desktop applications and settings?={str(headless).lower()}",
+        "--promptBool",
+        f"Install server monitoring tools?={str(server).lower()}",
+    )
+    data = tomllib.loads(config.read_text())["data"]
+    wsl = "microsoft" in kernel.lower()
+    assert data["wsl"] is wsl
+    assert data["headless"] is headless
+    assert data["server"] is server
+    if wsl:
+        # A later init in a remote session can have no Windows tools on PATH.
+        for name in ("ssh.exe", "op-ssh-sign-wsl.exe"):
+            (tmp_path / name).unlink()
+        (tmp_path / "wslpath").write_text("#!/bin/sh\nexit 1\n")
+        env["PATH"] = os.pathsep.join(
+            entry for entry in env["PATH"].split(os.pathsep) if not entry.startswith("/mnt/")
+        )
+        chezmoi("init", "--promptDefaults", "--force")
+        refreshed = tomllib.loads(config.read_text())["data"]
+        assert refreshed["windows_ssh"] == str(tmp_path / "ssh.exe")
+        assert refreshed["windows_signer"] == str(tmp_path / "op-ssh-sign-wsl.exe")
+    targets = set(chezmoi("managed").splitlines())
+    assert (".config/zed/settings.json" in targets) is not headless
+    assert (".config/ghostty/config" in targets) is not headless
+    assert ("40-install-vscode-extensions.sh" in targets) is (platform == "darwin" and not headless)
+    assert ("10-brew-bundle.sh" in targets) is (platform == "darwin")
+    assert ("Library" in targets) is (platform == "darwin" and not headless)
+    assert (".bashrc" in targets) is (platform == "darwin")
+    assert "20-mise-install.sh" in targets
+    assert (".config/systemd/user/default.target.wants/pnpm-locks.service" in targets) is (
+        platform == "linux"
+    )
+    for name in ("update-all.timer", "update-all.service"):
+        assert (f".config/systemd/user/{name}" in targets) is (platform == "linux")
+    assert (".config/systemd/user/timers.target.wants/update-all.timer" in targets) is (
+        platform == "linux"
+    )
+    assert ("55-load-update-timer.sh" in targets) is (platform == "linux")
+    assert (".local/bin/keyring-unlock" in targets) is (platform == "linux")
+    assert (".local/bin/gh-login" in targets) is (platform == "linux")
+    assert (".local/libexec/gh-clipboard/xclip" in targets) is wsl
+    git = chezmoi("cat", str(home / ".gitconfig-personal"))
+    assert ("op-ssh-sign-wsl.exe" in git) is wsl
+    global_git = chezmoi("cat", str(home / ".gitconfig"))
+    assert ("ssh.exe" in global_git) is wsl
+    if wsl:
+        (home / ".gitconfig").write_text(global_git)
+        launcher = home / ".local/libexec/git-ssh-wsl.sh"
+        launcher.parent.mkdir(parents=True)
+        launcher.write_text(chezmoi("cat", str(launcher)))
+        launcher.chmod(0o755)
+        for name in ("ssh.exe", "ssh"):
+            path = tmp_path / name
+            path.write_text(f'#!/bin/sh\necho "{name} $*" >&2\nexit 1\n')
+            path.chmod(0o755)
+        for host, expected in (("github.com", "ssh.exe"), ("server.invalid", "ssh")):
+            result = subprocess.run(  # noqa: S603
+                ["git", "ls-remote", f"git@{host}:fixture/repo.git"],  # noqa: S607
+                cwd=home,
+                env={"HOME": str(home), "PATH": env["PATH"], "GIT_CONFIG_NOSYSTEM": "1"},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert result.stderr.startswith(f"{expected} ")
+            assert ("github-personal.pub" in result.stderr) is (host == "github.com")
+    assert ("/Applications/" in git) is (platform == "darwin")
+    if platform == "linux":
+        tools = tomllib.loads(chezmoi("cat", str(home / ".config/mise/conf.d/linux.toml")))["tools"]
+        assert {"1password-cli", "codex", "claude-code", "agy"} <= tools.keys()
+        local = home / ".local/bin"
+        local.mkdir(parents=True)
+        (local / "codex").touch()
+        (local / "claude").touch()
+        (local / "agy").touch()
+        tools = tomllib.loads(chezmoi("cat", str(home / ".config/mise/conf.d/linux.toml")))["tools"]
+        assert tools.keys().isdisjoint({"codex", "claude-code", "agy"})
+    monitor = chezmoi("cat", str(home / ".config/mise/conf.d/server.toml"))
+    assert ("btop" in monitor) is server

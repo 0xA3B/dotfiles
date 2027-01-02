@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+# config: {{ include "dot_config/user-tmpfiles.d/pnpm.conf" | sha256sum }}
+runtime="/run/user/$(id -u)"
+if [ -d "${runtime}" ] && command -v systemd-tmpfiles >/dev/null; then
+  XDG_RUNTIME_DIR="${runtime}" systemd-tmpfiles --user --create "${HOME}/.config/user-tmpfiles.d/pnpm.conf"
+fi

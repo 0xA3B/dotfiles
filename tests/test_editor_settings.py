@@ -6,7 +6,35 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from chezmoi_modify.jsonc import merge_jsonc_overlay
 from support import REPO
+
+VSCODE = "private_Library/private_Application Support/private_Code/User"
+
+
+@pytest.mark.usefixtures("require_chezmoi")
+def test_vscode_uses_mise_neovim_on_macos(tmp_path: Path) -> None:
+    # The Modify script runs a nested chezmoi that doesn't inherit apply's --override-data.
+    source = REPO / "managed"
+    rendered = subprocess.run(  # noqa: S603
+        [  # noqa: S607
+            "chezmoi",
+            "--source",
+            str(source),
+            "--config",
+            str(tmp_path / "chezmoi.toml"),
+            "--override-data",
+            json.dumps({"chezmoi": {"os": "darwin", "homeDir": str(tmp_path)}}),
+            "execute-template",
+            "--file",
+            str(source / VSCODE / "settings.managed.jsonc.tmpl"),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    settings = json.loads(merge_jsonc_overlay("", rendered.stdout).text)
+    assert settings["vim.neovimPath"] == str(tmp_path / ".local/share/mise/shims/nvim")
 
 
 @pytest.mark.usefixtures("require_chezmoi")
@@ -18,7 +46,7 @@ def test_editor_settings_preserve_local_preferences(tmp_path: Path, editor: str)
         directory = "dot_config/zed"
         target = home / ".config/zed"
     else:
-        directory = "private_Library/private_Application Support/private_Code/User"
+        directory = VSCODE
         target = home / "Library/Application Support/Code/User"
 
     (tmp_path / "tools").symlink_to(REPO / "tools")

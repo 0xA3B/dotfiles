@@ -3,8 +3,8 @@
 ## Purpose
 
 This repository maintains a public-safe, reproducible personal baseline for machine setup with
-chezmoi, authored for a single maintainer rather than external users. Machines are currently macOS;
-the repository is moving toward portable macOS and Linux support (Windows is out of scope),
+chezmoi, authored for a single maintainer rather than external users. Machines run macOS or Linux
+(including WSL). Keep native Windows setup manual. The repository targets portable dotfiles,
 consolidated configuration across coding-agent harnesses, and unified editor and keybinding
 conventions across tools.
 

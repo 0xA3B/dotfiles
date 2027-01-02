@@ -1,0 +1,10 @@
+{{- $paths := includeTemplate "agents/writable-paths.json" . | fromJson -}}
+{{- if eq .chezmoi.os "darwin" -}}
+{{- $paths = append $paths "~/Library/Caches" -}}
+{{- else -}}
+{{- /* Only grant pnpm's own lock directories inside the Linux runtime directory. */ -}}
+{{- range list "dir" "store-operation" "verify-deps-install" -}}
+{{- $paths = append $paths (printf "/run/user/%s/pnpm-%s-locks-%s" $.chezmoi.uid . $.chezmoi.uid) -}}
+{{- end -}}
+{{- end -}}
+{{- $paths | toJson -}}

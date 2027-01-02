@@ -27,6 +27,23 @@ esac
 '''
 
 [tools]
+# Portable command-line tools shared by macOS and Linux.
+bat = "latest"
+chezmoi = "latest"
+cloc = "latest"
+eza = "latest"
+fd = "latest"
+fzf = "latest"
+gh = "latest"
+git-filter-repo = "latest"
+glow = "latest"
+jq = "latest"
+neovim = "latest"
+ripgrep = "latest"
+starship = "latest"
+vivid = "latest"
+zoxide = "latest"
+
 uv = "latest"
 pnpm = "latest"
 npm = "latest"

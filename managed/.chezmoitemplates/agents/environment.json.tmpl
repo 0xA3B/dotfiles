@@ -1,0 +1,15 @@
+{{- $env := includeTemplate "agents/environment.json" . | fromJson -}}
+{{- if eq .chezmoi.os "darwin" -}}
+{{- $_ := set $env "XDG_RUNTIME_DIR" (joinPath .chezmoi.homeDir ".local/state/run") -}}
+{{- $_ := set $env "HOMEBREW_NO_ANALYTICS" "1" -}}
+{{- $_ := set $env "HOMEBREW_NO_AUTO_UPDATE" "1" -}}
+{{- $_ := set $env "HOMEBREW_NO_ENV_HINTS" "1" -}}
+{{- $_ := set $env "HOMEBREW_PREFIX" "/opt/homebrew" -}}
+{{- else if eq .chezmoi.os "linux" -}}
+{{- $runtime := printf "/run/user/%s" .chezmoi.uid -}}
+{{- if stat (joinPath $runtime "bus") -}}
+{{- $_ := set $env "XDG_RUNTIME_DIR" $runtime -}}
+{{- $_ := set $env "DBUS_SESSION_BUS_ADDRESS" (printf "unix:path=%s/bus" $runtime) -}}
+{{- end -}}
+{{- end -}}
+{{- $env | toJson -}}

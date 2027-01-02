@@ -5,6 +5,7 @@
     "Git Ignore": ["**/.chezmoiignore.tmpl", "**/.chezmoiremove", "**/dot_config/git/ignore"],
     "ini": ["**/dot_config/ghostty/config.tmpl", "**/dot_npmrc.managed", ".shellcheckrc"],
     "JSON": [
+      "**/.chezmoitemplates/agents/*.json.tmpl",
       "**/private_dot_gemini/private_config/create_private_plugins.json.tmpl",
       "**/private_dot_t3/private_userdata/settings.managed.json.tmpl"
     ],
@@ -15,6 +16,7 @@
       "**/modify_*",
       "**/dot_local/bin/executable_dotfiles",
       "**/dot_local/bin/executable_generate-completions",
+      "**/dot_local/bin/executable_keyring-unlock",
       "**/dot_local/bin/executable_tmx",
       "**/dot_local/bin/executable_update-vscode-extensions"
     ],
@@ -31,6 +33,8 @@
       "**/dot_local/bin/executable_claude-commit",
       "**/dot_local/bin/executable_claude-statusline",
       "**/dot_local/bin/executable_codex-commit",
+      "**/dot_local/bin/executable_gh-login",
+      "**/dot_local/libexec/gh-clipboard/executable_xclip",
       "**/dot_local/bin/executable_opsvc",
       "**/dot_local/bin/executable_update-all",
       "**/dot_local/bin/executable_update-all-unattended",

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Only on gh-login's PATH. gh checks for xclip before clip.exe, even without X11.
+set -eu
+[ "$*" = "-in -selection clipboard" ] || exit 1
+exec clip.exe

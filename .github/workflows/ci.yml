@@ -31,15 +31,13 @@ jobs:
       - name: Install shell tooling
         run: |
           sudo apt-get update
-          sudo apt-get install --yes fish tmux zsh
+          sudo apt-get install --yes --no-install-recommends fish tmux zsh gnome-keyring libsecret-tools libglib2.0-bin dbus-daemon
 
-      # Tests that drive a real chezmoi or Neovim fail in CI without one, though they skip locally.
-      # Install them here instead of in mise.toml, so local runs keep using the machine's copies; the
-      # repository's minimum_release_age applies.
-      - name: Install chezmoi and Neovim
+      # The bootstrap project already supplies chezmoi.
+      - name: Install Neovim
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: mise use --global chezmoi@latest neovim@latest
+        run: mise use --global neovim@latest
 
       - name: Install Node dependencies
         run: pnpm install --frozen-lockfile

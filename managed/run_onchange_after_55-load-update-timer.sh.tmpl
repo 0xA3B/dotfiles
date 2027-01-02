@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+# service: {{ include "dot_config/systemd/user/update-all.service" | sha256sum }}
+# timer: {{ include "dot_config/systemd/user/update-all.timer" | sha256sum }}
+if ! command -v systemctl >/dev/null || [ ! -d /run/systemd/system ]; then
+  echo "No systemd user session. Run update-all manually." >&2
+  exit 0
+fi
+
+# Chezmoi installs the wants symlink even before the user manager is available.
+XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export XDG_RUNTIME_DIR
+if [ ! -S "${XDG_RUNTIME_DIR}/bus" ] || ! systemctl --user daemon-reload; then
+  echo "The next systemd user session will start update-all.timer." >&2
+  exit 0
+fi
+systemctl --user restart update-all.timer

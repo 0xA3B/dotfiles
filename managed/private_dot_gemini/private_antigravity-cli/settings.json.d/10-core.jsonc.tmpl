@@ -48,6 +48,7 @@
       "command(direnv allow)",
       "command(pnpm approve-builds)",
       "command(op)",
+      "command(secret-tool)",
       "command(security)",
       {{ printf "write_file(%s/.config)" $home | toJson }},
       // Prompt on direct agent file edits to executables on PATH; sandboxed subprocesses still
@@ -81,6 +82,8 @@
       "command(gh auth status --active --hostname github.com --show-token)",
       "command(gh auth status --active --hostname github.com -t)",
       "command(ntn auth token)",
+      "command(secret-tool lookup)",
+      "command(secret-tool search)",
       "command(security find-generic-password -g)",
       "command(security find-generic-password -w)",
       {{- range list

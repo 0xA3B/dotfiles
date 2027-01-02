@@ -25,10 +25,15 @@ step() {
 if command -v update-all-work >/dev/null 2>&1; then
   step "Work steps" update-all-work update-all-work
 fi
-step Homebrew brew update-brew
+if command -v update-brew >/dev/null 2>&1; then
+  step Homebrew brew update-brew
+fi
 step "mise tools" mise update-mise
 step "uv tools" uv uv tool upgrade --all
-step "VS Code extensions" code update-vscode-extensions
+# WSL can inherit the Windows code launcher even on a headless machine.
+if command -v update-vscode-extensions >/dev/null 2>&1; then
+  step "VS Code extensions" code update-vscode-extensions
+fi
 
 if [ -n "${failed}" ]; then
   printf '\nFailed steps:\n%s' "${failed}" >&2
