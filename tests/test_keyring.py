@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
-from support import REPO, skip_unless_ci
+from support import REPO, load_script, skip_unless_ci
 
 MANAGED = REPO / "managed"
 
@@ -44,6 +44,12 @@ def stub(directory: Path, name: str, body: str) -> None:
     path = directory / name
     path.write_text(f"#!/bin/sh\nset -eu\n{body}\n")
     path.chmod(0o755)
+
+
+@pytest.mark.skipif(sys.platform == "linux", reason="Requires a non-Linux host")
+def test_keyring_unlock_rejects_unsupported_platform() -> None:
+    with pytest.raises(SystemExit, match="requires Linux"):
+        load_script("keyring-unlock").main()
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux keyring")

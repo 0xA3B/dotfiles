@@ -10,6 +10,9 @@ import sys
 import warnings
 from pathlib import Path
 
+if sys.platform != "linux":
+    raise SystemExit("keyring-unlock requires Linux.")
+
 SERVICE = "org.freedesktop.secrets"
 ROOT = "/org/freedesktop/secrets"
 LOGIN = f"{ROOT}/collection/login"
