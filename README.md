@@ -403,7 +403,19 @@ Codex (`codex`), Claude Code (`claude`) and Antigravity (`agy`). Work Macs get C
 Code. Work Linux hosts manage their own agents. Sign in to each CLI separately.
 
 `update-all` upgrades the agents with the other global mise tools. The default delay is three days
-for releases with a known publication date.
+for releases with a known publication date. When a new model requires a newer CLI, preview the
+upgrade, run it for that agent and start a new session.
+
+```sh
+mise-upgrade-now --dry-run codex
+mise-upgrade-now codex
+```
+
+`mise-upgrade-now` accepts one tool name from `mise ls --global`, such as `agy`, `claude-code` or
+`npm:ntn`. You can also use `claude` for `claude-code`. It runs
+`mise upgrade --global --minimum-release-age 0s` for that tool within its configured version range.
+The [release age override](https://mise.jdx.dev/security/release-age.html) applies only to that
+invocation. Scheduled updates keep the three-day delay.
 
 ### Migrate existing CLI installations
 

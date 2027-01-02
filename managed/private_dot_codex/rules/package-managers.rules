@@ -185,6 +185,13 @@ review_package_command(
     not_match = ["npm pack", "pnpm pack", "uv build"],
 )
 
+review_package_command(
+    pattern = ["mise-upgrade-now"],
+    justification = "Review a global mise upgrade that skips the release age delay.",
+    match = ["mise-upgrade-now codex", "mise-upgrade-now npm:ntn"],
+    not_match = ["mise run check", "mise-upgrade-nowhere"],
+)
+
 prefix_rule(
     pattern = ["mise", ["i", "install", "uninstall", "up", "upgrade", "u", "use", "rm", "unuse"]],
     decision = "prompt",

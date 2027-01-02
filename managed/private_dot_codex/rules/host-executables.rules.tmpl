@@ -40,6 +40,11 @@ host_executable(
 )
 
 host_executable(
+    name = "mise-upgrade-now",
+    paths = ["{{ .chezmoi.homeDir }}/.local/bin/mise-upgrade-now"],
+)
+
+host_executable(
     name = "gh",
     paths = [
         "/opt/homebrew/bin/gh",
