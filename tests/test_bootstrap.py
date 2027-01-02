@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import stat
 import subprocess
 import tomllib
 from pathlib import Path
@@ -246,6 +247,27 @@ def test_linux_bootstrap_installs_native_packages_before_shell(tmp_path: Path) -
     assert "git" in install
     assert "--only packages,user,tools,task" in bootstrap
     assert bootstrap.startswith("keyring bootstrap ")
+
+
+@pytest.mark.usefixtures("require_chezmoi")
+def test_apply_ignores_group_writable_session_umask(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    source = tmp_path / "source"
+    source.mkdir()
+    shutil.copy(REPO / "managed/.chezmoi.toml.tmpl", source)
+    (source / "dot_example").write_text("example\n")
+    env = os.environ | {"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config")}
+    command = ["chezmoi", "--source", str(source), "--destination", str(home)]
+    subprocess.run(  # noqa: S603
+        [*command, "init", "--promptDefaults", "--promptBool", "Is this a work machine?=false"],
+        env=env,
+        check=True,
+    )
+
+    # An SSH session can inherit 0002 even when the login shell normally uses 0022.
+    subprocess.run([*command, "apply"], env=env, umask=0o002, check=True)  # noqa: S603
+    assert stat.S_IMODE((home / ".example").stat().st_mode) == 0o644
 
 
 @pytest.mark.usefixtures("require_chezmoi")
