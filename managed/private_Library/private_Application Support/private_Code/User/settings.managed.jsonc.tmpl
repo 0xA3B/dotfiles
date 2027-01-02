@@ -351,6 +351,6 @@
   // nothing here, since the extension reads no Neovim keymaps.
   "vim.enableNeovim": true,
   "vim.neovimUseConfigFile": false,
-  "vim.neovimPath": "/opt/homebrew/bin/nvim"
+  "vim.neovimPath": "{{ .chezmoi.homeDir }}/.local/share/mise/shims/nvim"
   {{- end }}
 }
