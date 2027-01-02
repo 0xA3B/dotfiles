@@ -72,7 +72,9 @@ export UV_PYTHON_PREFERENCE=system UV_PYTHON_DOWNLOADS=manual
 export PATH="$PATH:$HOME/.local/share/mise/shims"
 # Run the machine-wide mise install from home, outside the project's tool configuration.
 cd "$HOME"
-chezmoi apply --init
+# Use the checkout's wrapper before the first apply has installed it.
+source_dir=$(chezmoi source-path)
+python3 "$source_dir/dot_local/bin/executable_dotfiles" init --apply
 # The first install provides Codex's bundled review policy. Claude plugin setup
 # can also rewrite settings. Reconcile just those targets without replaying hooks.
 set --

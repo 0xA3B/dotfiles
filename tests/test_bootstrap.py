@@ -86,7 +86,10 @@ exit 17
 
 
 @pytest.mark.usefixtures("require_chezmoi")
-def test_bootstrap_clones_and_updates_the_chezmoi_source(tmp_path: Path) -> None:
+@pytest.mark.parametrize("secondary", [False, True], ids=["primary", "private"])
+def test_bootstrap_clones_and_updates_the_chezmoi_source(
+    tmp_path: Path, *, secondary: bool
+) -> None:
     mise = shutil.which("mise")
     if mise is None:
         skip_unless_ci("mise is not on PATH")
@@ -94,13 +97,33 @@ def test_bootstrap_clones_and_updates_the_chezmoi_source(tmp_path: Path) -> None
     stale = home / ".claude-personal/settings.json"
     stale.parent.mkdir(parents=True)
     stale.write_text("{}")
-    checkout = home / ".local/share/chezmoi"
+    checkout = home / (".local/share/chezmoi" if secondary else "custom-checkout")
+    location = "" if secondary else f'sourceDir = "{checkout}"\n'
+    if location:
+        config = home / ".config/chezmoi/chezmoi.toml"
+        config.parent.mkdir(parents=True)
+        config.write_text(location)
     origin = tmp_path / "origin"
     source = origin / "managed"
     source.mkdir(parents=True)
     for name in ("mise.toml", ".chezmoiroot"):
         shutil.copy(REPO / name, origin)
-    (source / ".chezmoi.toml.tmpl").write_text('[data]\nfixture = "initialized"\n')
+    (source / "dot_local/bin").mkdir(parents=True)
+    shutil.copy(REPO / "managed/dot_local/bin/executable_dotfiles", source / "dot_local/bin")
+    private = tmp_path / "private-origin"
+    private.mkdir()
+    (private / "dot_secondary").write_text("private")
+    url = "git@github.com:example/private.git" if secondary else ""
+    (source / ".chezmoi.toml.tmpl").write_text(
+        f'{location}[data]\nfixture = "initialized"\n[data.dotfiles_sources]\nprivate = "{url}"\n'
+    )
+    if secondary:
+        shutil.copytree(REPO / "managed/private_dot_ssh", source / "private_dot_ssh")
+        (source / "private_dot_ssh/config.tmpl").write_text("Host github.com")
+        (source / "dot_guard.tmpl").write_text(
+            '{{ if not (stat (joinPath .chezmoi.sourceDir ".." "managed-private" ".git")) }}'
+            '{{ fail "secondary missing during primary apply" }}{{ end }}ready'
+        )
     (source / "dot_config/mise").mkdir(parents=True)
     (source / "run_before_environment.sh").write_text(
         '#!/bin/sh\necho "${REVISION-unset}" > "$HOME/before"\n'
@@ -129,6 +152,14 @@ def test_bootstrap_clones_and_updates_the_chezmoi_source(tmp_path: Path) -> None
         "MISE_AUTO_INSTALL": "false",
     }
 
+    if secondary:
+        # Route the SSH URL to a local fixture. Only file transfers are allowed.
+        env.update(
+            GIT_CONFIG_COUNT="1",
+            GIT_CONFIG_KEY_0=f"url.{private.as_uri()}.insteadOf",
+            GIT_CONFIG_VALUE_0=url,
+        )
+
     def git(*args: str) -> None:
         subprocess.run(  # noqa: S603
             ["git", *args],  # noqa: S607
@@ -138,6 +169,19 @@ def test_bootstrap_clones_and_updates_the_chezmoi_source(tmp_path: Path) -> None
             capture_output=True,
         )
 
+    git("-C", str(private), "init", "--quiet")
+    git("-C", str(private), "add", ".")
+    git(
+        "-C",
+        str(private),
+        "-c",
+        "user.name=T",
+        "-c",
+        "user.email=t@example.invalid",
+        "commit",
+        "-qm",
+        "base",
+    )
     git("init", "--quiet")
     for revision in ("first", "second"):
         (source / "dot_example.tmpl").write_text("{{ .fixture }} " + revision + "\n")
@@ -167,6 +211,11 @@ def test_bootstrap_clones_and_updates_the_chezmoi_source(tmp_path: Path) -> None
         )
 
         assert result.returncode == 0, result.stderr
+        if secondary:
+            assert (home / ".guard").read_text() == "ready"
+            assert (home / ".secondary").read_text() == "private"
+        else:
+            assert not (checkout / "managed-private").exists()
         assert (home / ".codex/config.toml").read_text() == "ready"
         assert (home / ".example").read_text() == f"initialized {revision}\n"
         assert (home / "before").read_text() == "unset\n"
@@ -197,6 +246,58 @@ def test_linux_bootstrap_installs_native_packages_before_shell(tmp_path: Path) -
     assert "git" in install
     assert "--only packages,user,tools,task" in bootstrap
     assert bootstrap.startswith("keyring bootstrap ")
+
+
+@pytest.mark.usefixtures("require_chezmoi")
+@pytest.mark.parametrize(
+    ("work_machine", "expected"),
+    [
+        (False, {"private": "git@example.invalid:private"}),
+        (True, {"work": "git@example.invalid:work"}),
+    ],
+    ids=["personal", "work"],
+)
+def test_init_prompts_for_machine_source_and_preserves_extra_sources(
+    tmp_path: Path, *, work_machine: bool, expected: dict[str, str]
+) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    shutil.copy(REPO / "managed/.chezmoi.toml.tmpl", source)
+    config = tmp_path / "config.toml"
+    command = [
+        "chezmoi",
+        "--source",
+        str(source),
+        "--config",
+        str(config),
+        "init",
+        "--promptDefaults",
+        "--force",
+    ]
+    answers = [
+        "--promptBool",
+        f"Is this a work machine?={str(work_machine).lower()}",
+        "--promptString",
+        "Work Git name=Test",
+        "--promptString",
+        "Work Git email=test@example.invalid",
+        "--promptString",
+        "Private dotfiles source Git URL (empty for none)=git@example.invalid:private",
+        "--promptString",
+        "Work dotfiles source Git URL (empty for none)=git@example.invalid:work",
+    ]
+    env = os.environ | {"HOME": str(tmp_path)}
+    subprocess.run([*command, *answers], env=env, check=True)  # noqa: S603
+    assert tomllib.loads(config.read_text())["data"]["dotfiles_sources"] == expected
+
+    with config.open("a") as stream:
+        stream.write('alpha = "git@example.invalid:alpha"\nold = ""\n')
+    subprocess.run(command, env=env, check=True)  # noqa: S603
+    assert tomllib.loads(config.read_text())["data"]["dotfiles_sources"] == {
+        **expected,
+        "alpha": "git@example.invalid:alpha",
+        "old": "",
+    }
 
 
 @pytest.mark.usefixtures("require_chezmoi")
@@ -273,6 +374,7 @@ def test_platform_targets(
     assert data["wsl"] is wsl
     assert data["headless"] is headless
     assert data["server"] is server
+    assert data["dotfiles_sources"] == {"private": ""}
     if wsl:
         # A later init in a remote session can have no Windows tools on PATH.
         for name in ("ssh.exe", "op-ssh-sign-wsl.exe"):
